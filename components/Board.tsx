@@ -906,6 +906,7 @@ export default function Board({
         <EmployeesDialog
           employees={data.employees}
           emails={data.employeeEmails}
+          adminSelfId={showAdminUi ? auth?.userId : undefined}
           onAdd={addEmployee}
           onSetEmail={setEmployeeEmail}
           onRemove={removeEmployee}
