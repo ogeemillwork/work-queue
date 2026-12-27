@@ -29,7 +29,7 @@ async function saveJob(
   job: Job
 ): Promise<string | null> {
   let { error } = await supabase.from("jobs").upsert(jobExtendedRow(job));
-  if (error && /client_phone|client_email|state|rooms|archived|blocker/.test(error.message)) {
+  if (error && /client_phone|client_email|state|rooms|archived|blocker|approvals|activity/.test(error.message)) {
     ({ error } = await supabase.from("jobs").upsert({
       ...jobBaseRow(job),
       client_phone: job.clientPhone ?? "",

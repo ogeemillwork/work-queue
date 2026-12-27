@@ -103,6 +103,47 @@ export interface PickItem {
   qty?: string;
   status: PickStatus;
   note?: string;
+  vendor?: string;
+  leadTime?: string;
+}
+
+export type MaterialFlow = "To Order" | "On Order" | "Delivered";
+
+export interface ReleaseGate {
+  drawingsApproved: boolean;
+  fieldDims: boolean;
+  materialsOnHand: boolean;
+}
+
+export type PhaseName = "Engineering" | "Cut/CNC" | "Assembly" | "Spraying/Finish" | "QC" | "Install";
+
+export const PHASE_NAMES: PhaseName[] = ["Engineering", "Cut/CNC", "Assembly", "Spraying/Finish", "QC", "Install"];
+
+export interface PhaseBar {
+  id: string;
+  phase: PhaseName;
+  start: string;
+  end: string;
+  status: "Planned" | "Active" | "Done" | "Slipped";
+  employee: string;
+}
+
+export interface ApprovalRequest {
+  token: string;
+  roomId: string;
+  title: string;
+  status: "Pending" | "Approved" | "Changes Requested";
+  createdAt: string;
+  respondedAt?: string;
+  note?: string;
+  signedBy?: string;
+}
+
+export interface ActivityEntry {
+  id: string;
+  at: string;
+  text: string;
+  by?: string;
 }
 
 export interface Subtask {
@@ -139,6 +180,9 @@ export interface Room {
   blocker?: Blocker;
   blockerHistory?: Blocker[];
   pickList?: PickItem[];
+  release?: ReleaseGate;
+  releasedToShop?: boolean;
+  phases?: PhaseBar[];
 }
 
 /** A task created for a room whenever the room enters `state`. */
@@ -174,6 +218,8 @@ export interface Job {
   archivedAt?: string;
   blocker?: Blocker;
   blockerHistory?: Blocker[];
+  approvals?: ApprovalRequest[];
+  activity?: ActivityEntry[];
 }
 
 export interface BoardData {

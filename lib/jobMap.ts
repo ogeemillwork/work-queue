@@ -13,6 +13,8 @@ export function jobFromRow(row: Record<string, unknown>): Job {
     archivedAt: (archived_at as string) ?? "",
     blocker: (rest.blocker as Job["blocker"]) ?? undefined,
     blockerHistory: (blocker_history as Job["blockerHistory"]) ?? (rest.blockerHistory as Job["blockerHistory"]) ?? undefined,
+    approvals: (rest.approvals as Job["approvals"]) ?? [],
+    activity: (rest.activity as Job["activity"]) ?? [],
   };
 }
 
@@ -45,5 +47,7 @@ export function jobExtendedRow(job: Job) {
     archived_at: job.archivedAt ?? "",
     blocker: job.blocker ?? null,
     blocker_history: job.blockerHistory ?? [],
+    approvals: job.approvals ?? [],
+    activity: job.activity ?? [],
   };
 }

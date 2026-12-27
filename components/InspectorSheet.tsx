@@ -114,7 +114,7 @@ export default function InspectorSheet({
                     className="rounded-[12px] bg-panel2 py-3 text-[15px] font-semibold text-ink"
                     onClick={onOpenJobPage}
                   >
-                    Open full job
+                    Open Job Folder
                   </button>
                 </div>
               )}

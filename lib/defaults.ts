@@ -1,3 +1,4 @@
+import { defaultGate, defaultPhases } from "./shop";
 import { BoardData, Job, PickItem, Room, StageHistoryEntry, StateTemplate, Subtask } from "./types";
 
 function ago(days: number): string {
@@ -462,3 +463,83 @@ export const OGEE_DEFAULTS: BoardData = {
 
 // Seed the client list from the bundled jobs so the dropdown starts useful.
 OGEE_DEFAULTS.clients = Array.from(new Set(OGEE_DEFAULTS.jobs.map((j) => j.client).filter(Boolean)));
+
+const VENDORS: Record<string, { vendor: string; leadTime: string }> = {
+  "Sheet goods": { vendor: "MacBeath", leadTime: "3 days" },
+  Hardware: { vendor: "Häfele", leadTime: "5 days" },
+  "Edge banding": { vendor: "Richelieu", leadTime: "2 days" },
+  Finish: { vendor: "ICA", leadTime: "4 days" },
+  Custom: { vendor: "OGEE Shop", leadTime: "1 week" },
+};
+
+for (const job of OGEE_DEFAULTS.jobs) {
+  job.rooms = job.rooms.map((room) => ({
+    ...room,
+    release: room.release ?? defaultGate(room),
+    phases: room.phases?.length ? room.phases : defaultPhases(room, job.lead),
+    pickList: (room.pickList ?? []).map((item) => ({
+      ...item,
+      vendor: item.vendor ?? VENDORS[item.category]?.vendor,
+      leadTime: item.leadTime ?? VENDORS[item.category]?.leadTime,
+    })),
+  }));
+}
+
+const frances = OGEE_DEFAULTS.jobs.find((j) => j.id === "frances-howell");
+if (frances) {
+  frances.approvals = [
+    {
+      token: "approve-frances",
+      roomId: "frances-top",
+      title: "White oak countertop — final dimensions & edge profile",
+      status: "Pending",
+      createdAt: ago(2),
+    },
+  ];
+  frances.activity = [
+    { id: "act-frances-1", at: ago(2), text: "Sent customer approval link for final dimensions.", by: "Andrew" },
+  ];
+  const top = frances.rooms.find((r) => r.id === "frances-top");
+  if (top) top.release = { drawingsApproved: true, fieldDims: false, materialsOnHand: true };
+}
+
+const goodman = OGEE_DEFAULTS.jobs.find((j) => j.id === "495-goodman");
+if (goodman) {
+  goodman.approvals = [
+    {
+      token: "approve-goodman",
+      roomId: "495-kitchen",
+      title: "Kitchen elevations — HVAC grille locations",
+      status: "Pending",
+      createdAt: ago(6),
+    },
+  ];
+  const kitchen = goodman.rooms.find((r) => r.id === "495-kitchen");
+  if (kitchen) kitchen.release = { drawingsApproved: false, fieldDims: true, materialsOnHand: false };
+}
+
+const liberty = OGEE_DEFAULTS.jobs.find((j) => j.id === "156-liberty");
+if (liberty) {
+  liberty.approvals = [
+    {
+      token: "approve-liberty",
+      roomId: "156-kitchen",
+      title: "Kitchen drawings — signed",
+      status: "Approved",
+      createdAt: ago(20),
+      respondedAt: ago(18),
+      signedBy: "Tyler Dikman",
+    },
+  ];
+  const kitchen = liberty.rooms.find((r) => r.id === "156-kitchen");
+  if (kitchen) {
+    kitchen.release = { drawingsApproved: true, fieldDims: true, materialsOnHand: false };
+    kitchen.releasedToShop = true;
+  }
+}
+
+const highgate = OGEE_DEFAULTS.jobs.find((j) => j.id === "62-highgate");
+if (highgate) {
+  const kitchen = highgate.rooms.find((r) => r.id === "62-kitchen");
+  if (kitchen) kitchen.release = { drawingsApproved: true, fieldDims: true, materialsOnHand: true };
+}

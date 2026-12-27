@@ -13,19 +13,22 @@ import { cloneDefaults, loadData, normalizeJobs, saveData } from "@/lib/storage"
 import { getSupabaseBrowser } from "@/lib/supabaseBrowser";
 import ApprovalsDialog from "./ApprovalsDialog";
 import BlockerDialog from "./BlockerDialog";
+import BoardsView from "./BoardsView";
 import BottlenecksView from "./BottlenecksView";
 import ClientsDialog from "./ClientsDialog";
 import EmployeesDialog from "./EmployeesDialog";
 import InspectorSheet from "./InspectorSheet";
-import MissingPartsView from "./MissingPartsView";
-import QueueView from "./QueueView";
+import JobFolder from "./JobFolder";
+import MaterialsFlowView from "./MaterialsFlowView";
 import SegmentedControl from "./SegmentedControl";
 import ShopTvBoard from "./ShopTvBoard";
 import StationView from "./StationView";
 import TemplatesDialog from "./TemplatesDialog";
+import TimelineView from "./TimelineView";
+import TodayView from "./TodayView";
+import TodosView from "./TodosView";
 import TravelerView from "./TravelerView";
 import JobDialog from "./JobDialog";
-import JobPage from "./JobPage";
 
 function newJob(employees: string[], templates: StateTemplate[], priority: Priority = "Medium"): Job {
   const main = newRoom("Main", templates);
@@ -89,8 +92,8 @@ export default function Board({
   const [editingSubtask, setEditingSubtask] = useState<{ jobId: string; subtaskId: string } | null>(null);
   const [shopTv, setShopTv] = useState(false);
   const [pendingBlock, setPendingBlock] = useState<{ jobId: string; subtaskId: string } | null>(null);
-  const [primaryView, setPrimaryView] = useState<"queue" | "bottlenecks" | "missing" | "archive">(
-    view === "archive" ? "archive" : "queue"
+  const [primaryView, setPrimaryView] = useState<"today" | "boards" | "timeline" | "todos" | "materials" | "bottlenecks" | "archive">(
+    view === "archive" ? "archive" : "today"
   );
   const [summaryFilter, setSummaryFilter] = useState<"all" | "blocked" | "aging" | "missing">("all");
   const [inspector, setInspector] = useState<{ jobId: string; roomId?: string } | null>(null);
@@ -558,7 +561,7 @@ export default function Board({
     if (view !== "archive") router.push("/archive");
   }
 
-  function openPrimary(next: "queue" | "bottlenecks" | "missing" | "archive") {
+  function openPrimary(next: "today" | "boards" | "timeline" | "todos" | "materials" | "bottlenecks" | "archive") {
     setInspector(null);
     setShopTv(false);
     if (next === "archive") {
@@ -583,10 +586,12 @@ export default function Board({
                 value={showingArchive ? "archive" : primaryView}
                 onChange={openPrimary}
                 options={[
-                  { id: "queue", label: "Queue" },
+                  { id: "today", label: "Today" },
+                  { id: "boards", label: "Boards" },
+                  { id: "timeline", label: "Timeline" },
+                  { id: "todos", label: "To-Dos" },
+                  { id: "materials", label: "Materials" },
                   { id: "bottlenecks", label: "Bottlenecks" },
-                  { id: "missing", label: "Missing Parts" },
-                  { id: "archive", label: "Archive" },
                 ]}
               />
             </div>
@@ -643,8 +648,11 @@ export default function Board({
                         Approvals
                       </button>
                     )}
-                    <button className="w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => { setShopTv((v) => !v); setMenuOpen(false); setPrimaryView("queue"); }}>
-                      {shopTv ? "Queue" : "Shop TV"}
+                    <button className="w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => { openArchive(); setMenuOpen(false); }}>
+                      Archive
+                    </button>
+                    <button className="w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => { setShopTv((v) => !v); setMenuOpen(false); setPrimaryView("today"); }}>
+                      {shopTv ? "Today" : "Shop TV"}
                     </button>
                     {showAdminUi && (
                       <button className="flex w-full items-center justify-between rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => setAdminBoard((v) => !v)}>
@@ -687,13 +695,9 @@ export default function Board({
       )}
 
       {jobId !== undefined && !station && !traveler && (
-        <JobPage
+        <JobFolder
           job={data.jobs.find((j) => j.id === jobId)}
           canEdit={canEdit}
-          clients={data.clients}
-          employees={data.employees}
-          priorities={data.priorities}
-          statuses={data.statuses}
           templates={data.templates}
           onSave={(job) => saveJob(job, false)}
           onDelete={() => {
@@ -703,60 +707,48 @@ export default function Board({
         />
       )}
 
-      {home && !showingArchive && !shopTv && primaryView === "queue" && (
-        <>
-          <div className="mx-auto flex max-w-[980px] flex-wrap gap-2 px-4 pt-4 sm:px-6">
-            {[
-              { id: "all" as const, label: "Active Jobs", count: activeJobs.length },
-              { id: "all" as const, label: "Rooms", count: roomCount, key: "rooms" },
-              { id: "blocked" as const, label: "Blocked", count: blockedCount },
-              { id: "aging" as const, label: "Aging", count: agingCount },
-              { id: "missing" as const, label: "Missing Parts", count: missingCount },
-            ].map((pill) => {
-              const active = pill.id !== "all" && summaryFilter === pill.id;
-              return (
-                <button
-                  key={pill.key ?? pill.label}
-                  type="button"
-                  className={`apple-ease rounded-full px-3 py-1.5 text-[13px] font-semibold tabular-nums ${
-                    active ? "bg-accent text-white" : "bg-white text-ink shadow-card ring-1 ring-black/[0.06]"
-                  }`}
-                  onClick={() => {
-                    if (pill.label === "Missing Parts") openPrimary("missing");
-                    else if (pill.label === "Aging") openPrimary("bottlenecks");
-                    else setSummaryFilter(pill.id);
-                  }}
-                >
-                  {pill.label} · {pill.count}
-                </button>
-              );
-            })}
-          </div>
-          <div className="mx-auto flex max-w-[980px] gap-2 overflow-x-auto px-4 pt-3 sm:px-6">
-            <button
-              type="button"
-              className={`shrink-0 rounded-full px-3 py-1.5 text-[13px] font-semibold ${employeeFilter === "" ? "bg-ink text-white" : "bg-white text-ink ring-1 ring-black/[0.06]"}`}
-              onClick={() => setEmployeeFilter("")}
-            >
-              Everyone
-            </button>
-            {data.employees.filter((emp) => emp.toLowerCase() !== "user").map((emp) => (
-              <button
-                key={emp}
-                type="button"
-                className={`shrink-0 rounded-full px-3 py-1.5 text-[13px] font-semibold ${employeeFilter === emp ? "bg-ink text-white" : "bg-white text-ink ring-1 ring-black/[0.06]"}`}
-                onClick={() => setEmployeeFilter((v) => (v === emp ? "" : emp))}
-              >
-                {emp}
-              </button>
-            ))}
-          </div>
-          <QueueView
-            jobs={queueJobs}
-            onOpenRoom={(id, roomId) => setInspector({ jobId: id, roomId })}
-            onOpenJob={(id) => setInspector({ jobId: id })}
-          />
-        </>
+      {home && !showingArchive && !shopTv && primaryView === "today" && (
+        <TodayView
+          jobs={activeJobs.filter(matches)}
+          employees={data.employees}
+          onOpenRoom={(id, roomId) => setInspector({ jobId: id, roomId })}
+          onOpenJob={(id) => router.push(`/job/${encodeURIComponent(id)}`)}
+        />
+      )}
+
+      {home && !showingArchive && !shopTv && primaryView === "boards" && (
+        <BoardsView
+          jobs={activeJobs.filter(matches)}
+          onOpenRoom={(id, roomId) => setInspector({ jobId: id, roomId })}
+          onOpenJob={(id) => router.push(`/job/${encodeURIComponent(id)}`)}
+        />
+      )}
+
+      {home && !showingArchive && !shopTv && primaryView === "timeline" && (
+        <TimelineView
+          jobs={activeJobs.filter(matches)}
+          employees={data.employees}
+          onOpenRoom={(id, roomId) => setInspector({ jobId: id, roomId })}
+        />
+      )}
+
+      {home && !showingArchive && !shopTv && primaryView === "todos" && (
+        <TodosView
+          jobs={activeJobs.filter(matches)}
+          employees={data.employees}
+          canEdit={canEdit}
+          onSaveJob={(job) => saveJob(job, false)}
+          onOpenRoom={(id, roomId) => setInspector({ jobId: id, roomId })}
+        />
+      )}
+
+      {home && !showingArchive && !shopTv && primaryView === "materials" && (
+        <MaterialsFlowView
+          jobs={activeJobs.filter(matches)}
+          canEdit={canEdit}
+          onSaveJob={(job) => saveJob(job, false)}
+          onOpenRoom={(id, roomId) => setInspector({ jobId: id, roomId })}
+        />
       )}
 
       {home && shopTv && !showingArchive && (
@@ -768,10 +760,6 @@ export default function Board({
 
       {home && !shopTv && !showingArchive && primaryView === "bottlenecks" && (
         <BottlenecksView jobs={activeJobs.filter(matches)} onOpenRoom={(id, roomId) => setInspector({ jobId: id, roomId })} />
-      )}
-
-      {home && !shopTv && !showingArchive && primaryView === "missing" && (
-        <MissingPartsView jobs={activeJobs.filter(matches)} onOpenRoom={(id, roomId) => setInspector({ jobId: id, roomId })} />
       )}
 
       {showingArchive && !station && !traveler && jobId === undefined && (

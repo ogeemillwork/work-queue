@@ -39,7 +39,7 @@ export async function PUT(req: NextRequest) {
   }
   const row = jobBaseRow(job);
   let { error } = await supabase.from("jobs").upsert(jobExtendedRow(job));
-  if (error && /client_phone|client_email|state|rooms|archived|blocker/.test(error.message)) {
+  if (error && /client_phone|client_email|state|rooms|archived|blocker|approvals|activity/.test(error.message)) {
     // newer columns not migrated yet — save the rest of the job
     ({ error } = await supabase.from("jobs").upsert({
       ...row,

@@ -1,11 +1,12 @@
 import { OGEE_DEFAULTS } from "./defaults";
 import { ensureStageStamp } from "./rooms";
 import { syncMaterials } from "./materials";
+import { defaultGate, defaultPhases } from "./shop";
 import { BoardData, Job, JobState, Room } from "./types";
 
 // v11: v2 shop-ops preview data (stage aging, blockers, pick lists). A new
 // key so browsers holding the previous preview list start fresh.
-const STORAGE_KEY = "ogee-pma-v11-local";
+const STORAGE_KEY = "ogee-pma-v13-local";
 
 export function cloneDefaults(): BoardData {
   const data: BoardData = JSON.parse(JSON.stringify(OGEE_DEFAULTS));
@@ -29,6 +30,8 @@ export function normalizeJobs(jobs: LegacyJob[]): Job[] {
       ensureStageStamp({
         ...r,
         pickList: r.pickList ?? [],
+        release: r.release ?? defaultGate(r),
+        phases: r.phases?.length ? r.phases : defaultPhases(r),
       })
     );
     const { states: _legacy, ...rest } = j;
