@@ -13,8 +13,9 @@ export function jobFromRow(row: Record<string, unknown>): Job {
     archivedAt: (archived_at as string) ?? "",
     blocker: (rest.blocker as Job["blocker"]) ?? undefined,
     blockerHistory: (blocker_history as Job["blockerHistory"]) ?? (rest.blockerHistory as Job["blockerHistory"]) ?? undefined,
-    approvals: (rest.approvals as Job["approvals"]) ?? [],
-    activity: (rest.activity as Job["activity"]) ?? [],
+    approvals: Array.isArray(rest.approvals) ? (rest.approvals as Job["approvals"]) : [],
+    activity: Array.isArray(rest.activity) ? (rest.activity as Job["activity"]) : [],
+    updatedAt: (rest.updated_at as string) || (rest.updatedAt as string) || "",
   };
 }
 

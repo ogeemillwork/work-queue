@@ -220,6 +220,8 @@ export interface Job {
   blockerHistory?: Blocker[];
   approvals?: ApprovalRequest[];
   activity?: ActivityEntry[];
+  /** ISO timestamp from the jobs table, used when a room has no stage start. */
+  updatedAt?: string;
 }
 
 export interface BoardData {

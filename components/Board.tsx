@@ -607,6 +607,27 @@ export default function Board({
                 onChange={(e) => setSearch(e.target.value)}
               />
             )}
+            <button
+              type="button"
+              className="hidden rounded-full bg-white px-3 py-2 text-[13px] font-semibold ring-1 ring-black/[0.06] sm:inline"
+              onClick={() => setShowEmployees(true)}
+            >
+              Employees
+            </button>
+            <button
+              type="button"
+              className="hidden rounded-full bg-white px-3 py-2 text-[13px] font-semibold ring-1 ring-black/[0.06] sm:inline"
+              onClick={() => setShowClients(true)}
+            >
+              Clients
+            </button>
+            <button
+              type="button"
+              className="hidden rounded-full bg-white px-3 py-2 text-[13px] font-semibold ring-1 ring-black/[0.06] sm:inline"
+              onClick={() => openArchive()}
+            >
+              Archive
+            </button>
             {canEdit && home && (
               <button
                 type="button"
@@ -700,6 +721,7 @@ export default function Board({
           canEdit={canEdit}
           templates={data.templates}
           onSave={(job) => saveJob(job, false)}
+          onEdit={(job) => setEditing({ job, isNew: false })}
           onDelete={() => {
             if (deleteJob(jobId)) router.push("/");
           }}
@@ -728,7 +750,7 @@ export default function Board({
         <TimelineView
           jobs={activeJobs.filter(matches)}
           employees={data.employees}
-          onOpenRoom={(id, roomId) => setInspector({ jobId: id, roomId })}
+          onOpenJob={(id) => router.push(`/job/${encodeURIComponent(id)}`)}
         />
       )}
 
@@ -777,6 +799,10 @@ export default function Board({
           onOpenJobPage={() => {
             setInspector(null);
             router.push(`/job/${encodeURIComponent(inspectorJob.id)}`);
+          }}
+          onEdit={(job) => {
+            setInspector(null);
+            setEditing({ job, isNew: false });
           }}
           onClose={() => setInspector(null)}
         />

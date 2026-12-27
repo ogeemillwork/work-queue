@@ -1,5 +1,27 @@
-import { defaultGate, defaultPhases } from "./shop";
-import { BoardData, Job, PickItem, Room, StageHistoryEntry, StateTemplate, Subtask } from "./types";
+import { defaultGate, phaseForState } from "./shop";
+import { BoardData, Job, PHASE_NAMES, PhaseBar, PickItem, Room, StageHistoryEntry, StateTemplate, Subtask } from "./types";
+
+function previewPhases(room: Room, lead: string): PhaseBar[] {
+  if (room.phases?.length) return room.phases;
+  const current = phaseForState(room.state);
+  const start = new Date();
+  start.setDate(start.getDate() - 10);
+  return PHASE_NAMES.map((phase, i) => {
+    const s = new Date(start);
+    s.setDate(start.getDate() + i * 5);
+    const e = new Date(s);
+    e.setDate(s.getDate() + 4);
+    const idx = PHASE_NAMES.indexOf(current);
+    return {
+      id: `${room.id}-${phase}`,
+      phase,
+      start: s.toISOString().slice(0, 10),
+      end: e.toISOString().slice(0, 10),
+      status: i < idx ? "Done" : i === idx ? "Active" : "Planned",
+      employee: lead,
+    };
+  });
+}
 
 function ago(days: number): string {
   return new Date(Date.now() - days * 86_400_000).toISOString();
@@ -476,7 +498,7 @@ for (const job of OGEE_DEFAULTS.jobs) {
   job.rooms = job.rooms.map((room) => ({
     ...room,
     release: room.release ?? defaultGate(room),
-    phases: room.phases?.length ? room.phases : defaultPhases(room, job.lead),
+    phases: room.phases?.length ? room.phases : previewPhases(room, job.lead),
     pickList: (room.pickList ?? []).map((item) => ({
       ...item,
       vendor: item.vendor ?? VENDORS[item.category]?.vendor,

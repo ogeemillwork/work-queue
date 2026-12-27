@@ -33,17 +33,20 @@ export function daysSince(iso?: string, now = Date.now()): number | null {
   return Math.max(0, Math.floor((now - t) / 86_400_000));
 }
 
-export function daysInStage(room: Room, now = Date.now()): number | null {
-  return daysSince(room.stageEnteredAt ?? room.stageHistory?.[room.stageHistory.length - 1]?.enteredAt, now);
+export function daysInStage(room: Room, now = Date.now(), fallback?: string): number | null {
+  return daysSince(
+    room.stageEnteredAt ?? room.stageHistory?.[room.stageHistory.length - 1]?.enteredAt ?? fallback,
+    now
+  );
 }
 
 export function stallThreshold(state: JobState): number {
   return STAGE_STALL_DAYS[state] ?? 7;
 }
 
-export function isStalled(room: Room, now = Date.now()): boolean {
+export function isStalled(room: Room, now = Date.now(), fallback?: string): boolean {
   if (room.state === "Complete") return false;
-  const days = daysInStage(room, now);
+  const days = daysInStage(room, now, fallback);
   if (days === null) return false;
   return days > stallThreshold(room.state);
 }
@@ -67,8 +70,8 @@ export function stalledRooms(jobs: Job[], now = Date.now()): StalledRoom[] {
   for (const job of jobs) {
     if (job.archived) continue;
     for (const room of job.rooms ?? []) {
-      if (!isStalled(room, now)) continue;
-      const days = daysInStage(room, now) ?? 0;
+      if (!isStalled(room, now, job.updatedAt)) continue;
+      const days = daysInStage(room, now, job.updatedAt) ?? 0;
       out.push({
         job,
         room,
@@ -95,12 +98,12 @@ export function stageAverages(jobs: Job[], now = Date.now()): StageAverage[] {
     if (job.archived) continue;
     for (const room of job.rooms ?? []) {
       if (room.state === "Complete") continue;
-      const days = daysInStage(room, now);
+      const days = daysInStage(room, now, job.updatedAt);
       if (days === null) continue;
       const cur = buckets.get(room.state) ?? { total: 0, rooms: 0, stalled: 0 };
       cur.total += days;
       cur.rooms += 1;
-      if (isStalled(room, now)) cur.stalled += 1;
+      if (isStalled(room, now, job.updatedAt)) cur.stalled += 1;
       buckets.set(room.state, cur);
     }
   }

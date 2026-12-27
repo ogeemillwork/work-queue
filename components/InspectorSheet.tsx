@@ -23,6 +23,7 @@ export default function InspectorSheet({
   changedBy,
   onSave,
   onOpenJobPage,
+  onEdit,
   onClose,
 }: {
   job: Job;
@@ -32,6 +33,7 @@ export default function InspectorSheet({
   changedBy: string;
   onSave: (job: Job) => void;
   onOpenJobPage: () => void;
+  onEdit: (job: Job) => void;
   onClose: () => void;
 }) {
   const [tab, setTab] = useState<Tab>("overview");
@@ -115,6 +117,13 @@ export default function InspectorSheet({
                     onClick={onOpenJobPage}
                   >
                     Open Job Folder
+                  </button>
+                  <button
+                    type="button"
+                    className="rounded-[12px] bg-white py-3 text-[15px] font-semibold text-ink ring-1 ring-black/[0.06]"
+                    onClick={() => onEdit(draft)}
+                  >
+                    Edit Job
                   </button>
                 </div>
               )}

@@ -3,9 +3,17 @@
 import { daysInStage, formatDays, isStalled, stallThreshold } from "@/lib/aging";
 import { Room } from "@/lib/types";
 
-export default function DaysBadge({ room, large = false }: { room: Room; large?: boolean }) {
-  const days = daysInStage(room);
-  const stalled = isStalled(room);
+export default function DaysBadge({
+  room,
+  large = false,
+  fallback,
+}: {
+  room: Room;
+  large?: boolean;
+  fallback?: string;
+}) {
+  const days = daysInStage(room, Date.now(), fallback);
+  const stalled = isStalled(room, Date.now(), fallback);
   const aging = days !== null && !stalled && days >= Math.max(1, stallThreshold(room.state) - 1);
   const label = days === null ? "—" : `${days}d`;
   return (

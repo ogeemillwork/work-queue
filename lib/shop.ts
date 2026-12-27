@@ -5,7 +5,6 @@ import {
   Job,
   JobState,
   MaterialFlow,
-  PHASE_NAMES,
   PhaseBar,
   PhaseName,
   PickItem,
@@ -79,30 +78,14 @@ export function phaseForState(state: JobState): PhaseName {
   return "Install";
 }
 
-function isoDate(d: Date): string {
-  return d.toISOString().slice(0, 10);
+/** Saved phase bars only. Never invent dates for rooms that have no schedule. */
+export function savedPhases(room: Room): PhaseBar[] {
+  return room.phases?.length ? room.phases : [];
 }
 
 export function defaultPhases(room: Room, lead = ""): PhaseBar[] {
   if (room.phases?.length) return room.phases;
-  const current = phaseForState(room.state);
-  const start = new Date();
-  start.setDate(start.getDate() - 10);
-  return PHASE_NAMES.map((phase, i) => {
-    const s = new Date(start);
-    s.setDate(start.getDate() + i * 5);
-    const e = new Date(s);
-    e.setDate(s.getDate() + 4);
-    const idx = PHASE_NAMES.indexOf(current);
-    return {
-      id: `${room.id}-${phase}`,
-      phase,
-      start: isoDate(s),
-      end: isoDate(e),
-      status: i < idx ? "Done" : i === idx ? "Active" : "Planned",
-      employee: lead,
-    };
-  });
+  return [];
 }
 
 export type BottleneckCause =
@@ -149,7 +132,7 @@ export function unorderedMaterials(jobs: Job[]): { job: Job; room: Room; item: P
 
 export function agingRooms(jobs: Job[]) {
   return jobs.flatMap((job) =>
-    job.archived ? [] : job.rooms.filter((room) => isStalled(room)).map((room) => ({ job, room }))
+    job.archived ? [] : job.rooms.filter((room) => isStalled(room, Date.now(), job.updatedAt)).map((room) => ({ job, room }))
   );
 }
 
