@@ -7,7 +7,17 @@ import { Profile } from "@/lib/types";
 import Board from "./Board";
 import LoginScreen from "./LoginScreen";
 
-export default function AuthGate({ jobId, view }: { jobId?: string; view?: "archive" } = {}) {
+export default function AuthGate({
+  jobId,
+  view,
+  station,
+  traveler,
+}: {
+  jobId?: string;
+  view?: "archive";
+  station?: { jobId: string; roomId: string };
+  traveler?: { jobId: string; roomId: string };
+} = {}) {
   const supabase = getSupabaseBrowser();
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [profile, setProfile] = useState<Profile | null | undefined>(undefined);
@@ -40,7 +50,7 @@ export default function AuthGate({ jobId, view }: { jobId?: string; view?: "arch
   }, [supabase, userId]);
 
   // No Supabase configured: original local-only behavior, no auth.
-  if (!supabase) return <Board auth={null} jobId={jobId} view={view} />;
+  if (!supabase) return <Board auth={null} jobId={jobId} view={view} station={station} traveler={traveler} />;
 
   if (session === undefined) return null;
   if (!session) return <LoginScreen supabase={supabase} />;
@@ -72,6 +82,8 @@ export default function AuthGate({ jobId, view }: { jobId?: string; view?: "arch
     <Board
       jobId={jobId}
       view={view}
+      station={station}
+      traveler={traveler}
       auth={{
         token: session.access_token,
         userId: session.user.id,

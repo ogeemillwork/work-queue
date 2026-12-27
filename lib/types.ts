@@ -61,6 +61,50 @@ export const PIPELINE: JobState[] = JOB_STATES.filter((s) => s !== "Adjustment")
 
 export type Materials = "Ready" | "Partial" | "Waiting";
 
+export const BLOCKER_CATEGORIES = [
+  "Material Shortage",
+  "Client Approval",
+  "Drawing Revision",
+  "Rework / Damage",
+  "Site Not Ready",
+  "Other",
+] as const;
+
+export type BlockerCategory = (typeof BLOCKER_CATEGORIES)[number];
+
+/** Structured reason a job, room, or subtask is (or was) blocked. */
+export interface Blocker {
+  category: BlockerCategory;
+  note?: string;
+  blockedAt: string;
+  resolvedAt?: string;
+  resolvedBy?: string;
+}
+
+export interface StageHistoryEntry {
+  stage: JobState;
+  enteredAt: string;
+  exitedAt?: string;
+  changedBy?: string;
+}
+
+export type PickCategory = "Sheet goods" | "Hardware" | "Edge banding" | "Finish" | "Custom";
+
+export const PICK_CATEGORIES: PickCategory[] = ["Sheet goods", "Hardware", "Edge banding", "Finish", "Custom"];
+
+export type PickStatus = "Needed" | "Ordered" | "Received" | "Missing";
+
+export const PICK_STATUSES: PickStatus[] = ["Needed", "Ordered", "Received", "Missing"];
+
+export interface PickItem {
+  id: string;
+  name: string;
+  category: PickCategory;
+  qty?: string;
+  status: PickStatus;
+  note?: string;
+}
+
 export interface Subtask {
   id: string;
   title: string;
@@ -75,6 +119,10 @@ export interface Subtask {
   roomId?: string;
   /** Set when the subtask was created from a state template. */
   templateId?: string;
+  /** Active structured blocker while status is Blocked. */
+  blocker?: Blocker;
+  /** Resolved blockers, newest last. */
+  blockerHistory?: Blocker[];
 }
 
 /** A room of a job, moving through the pipeline on its own. */
@@ -84,6 +132,13 @@ export interface Room {
   state: JobState;
   /** While in Adjustment: the state to go back to once it is done. */
   returnState?: JobState;
+  /** ISO timestamp of when the room entered its current pipeline stage. */
+  stageEnteredAt?: string;
+  /** Closed and open stage visits, oldest first. */
+  stageHistory?: StageHistoryEntry[];
+  blocker?: Blocker;
+  blockerHistory?: Blocker[];
+  pickList?: PickItem[];
 }
 
 /** A task created for a room whenever the room enters `state`. */
@@ -117,6 +172,8 @@ export interface Job {
   archived?: boolean;
   /** ISO timestamp of when the job was archived. */
   archivedAt?: string;
+  blocker?: Blocker;
+  blockerHistory?: Blocker[];
 }
 
 export interface BoardData {
@@ -148,4 +205,3 @@ export interface BoardAuth {
   isAdmin: boolean;
   signOut: () => void;
 }
-

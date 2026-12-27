@@ -5,6 +5,8 @@ import { ReactNode, useEffect, useState } from "react";
 import { Job, Priority, StateTemplate, Status } from "@/lib/types";
 import { PRIORITY_COLORS, STATE_COLORS } from "./JobCard";
 import { DetailsSection, LinksSection, RoomsSection, TasksSection, cleanJob } from "./JobSections";
+import PickListSection from "./PickListSection";
+import { syncMaterials } from "@/lib/materials";
 
 function Column({ title, count, children }: { title: string; count?: number; children: ReactNode }) {
   return (
@@ -80,7 +82,7 @@ export default function JobPage({
   function save() {
     if (!draft) return;
     // archiving happens outside the draft, so keep the job's current flag
-    const cleaned = { ...cleanJob(draft), archived: job?.archived, archivedAt: job?.archivedAt };
+    const cleaned = { ...syncMaterials(cleanJob(draft)), archived: job?.archived, archivedAt: job?.archivedAt };
     if (!cleaned.name) return;
     onSave(cleaned);
     setBase(cleaned);
@@ -158,11 +160,14 @@ export default function JobPage({
         </div>
       )}
 
-      <main className="grid grid-cols-1 gap-3.5 px-[18px] pb-[18px] pt-[14px] min-[901px]:min-h-0 min-[901px]:flex-1 min-[901px]:grid-cols-4 min-[901px]:grid-rows-[minmax(0,1fr)]">
+      <main className="grid grid-cols-1 gap-3.5 px-[18px] pb-[18px] pt-[14px] min-[901px]:min-h-0 min-[901px]:flex-1 min-[901px]:grid-cols-5 min-[901px]:grid-rows-[minmax(0,1fr)]">
         {/* display:contents keeps the grid while still disabling every control for read-only viewers */}
         <fieldset disabled={!canEdit} className="contents">
           <Column title="Rooms" count={draft.rooms.length}>
             <RoomsSection draft={draft} setDraft={setJob} templates={templates} />
+          </Column>
+          <Column title="Pick list" count={draft.rooms.reduce((n, r) => n + (r.pickList?.length ?? 0), 0)}>
+            <PickListSection draft={draft} setDraft={setJob} />
           </Column>
           <Column title="Tasks" count={draft.subtasks.filter((s) => !s.done).length}>
             <TasksSection draft={draft} setDraft={setJob} employees={employees} />

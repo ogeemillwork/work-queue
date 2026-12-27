@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { JOB_STATES_ALPHA, Job, JobState, Status, Subtask } from "@/lib/types";
+import { applySubtaskStatus, openBlocker } from "@/lib/blockers";
+import { BLOCKER_CATEGORIES, BlockerCategory, JOB_STATES_ALPHA, Job, JobState, Status, Subtask } from "@/lib/types";
 
 const inputCls = "w-full rounded-[10px] border border-line bg-[#0f151c] px-2.5 py-[9px] text-ink";
 const dateCls =
@@ -28,6 +29,8 @@ export default function SubtaskDialog({
   onClose: () => void;
 }) {
   const [draft, setDraft] = useState<Subtask>({ ...subtask });
+  const [category, setCategory] = useState<BlockerCategory>(subtask.blocker?.category ?? "Other");
+  const [note, setNote] = useState(subtask.blocker?.note ?? "");
 
   // keep a name visible in the select even if it left the employee list
   const employeeOptions =
@@ -41,7 +44,8 @@ export default function SubtaskDialog({
     const title = draft.title.trim();
     if (!title) return;
     const status = draft.status ?? "Queued";
-    onSave({ ...draft, title, status, done: status === "Complete" });
+    const blocker = status === "Blocked" ? openBlocker(category, note, draft.blocker?.blockedAt) : undefined;
+    onSave(applySubtaskStatus({ ...draft, title }, status, blocker));
   }
 
   return (
@@ -125,6 +129,22 @@ export default function SubtaskDialog({
               <input type="date" className={dateCls} value={draft.due} onChange={(e) => set("due", e.target.value)} />
             </label>
           </div>
+          {(draft.status ?? "Queued") === "Blocked" && (
+            <div className="rounded-xl border border-[#6d3232] bg-[#2a1818] p-3">
+              <label className={labelCls}>
+                Blocker category
+                <select className={inputCls} value={category} onChange={(e) => setCategory(e.target.value as BlockerCategory)}>
+                  {BLOCKER_CATEGORIES.map((c) => (
+                    <option key={c}>{c}</option>
+                  ))}
+                </select>
+              </label>
+              <label className={labelCls}>
+                Blocker note
+                <textarea className={`${inputCls} resize-y`} rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
+              </label>
+            </div>
+          )}
         </div>
 
         <div className="mt-[18px] flex gap-2 border-t border-line pt-3.5">

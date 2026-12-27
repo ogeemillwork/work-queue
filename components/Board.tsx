@@ -3,20 +3,30 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { RealtimeChannel } from "@supabase/supabase-js";
-import { BoardAuth, BoardData, COLUMNS, JOB_STATES, Job, Priority, StateTemplate, Status, Subtask } from "@/lib/types";
+import { BoardAuth, BoardData, BlockerCategory, COLUMNS, JOB_STATES, Job, Priority, StateTemplate, Status, Subtask } from "@/lib/types";
 import { advanceJob, autoArchive, newRoom } from "@/lib/rooms";
+import { applyJobStatus, applySubtaskStatus, openBlocker } from "@/lib/blockers";
+import { syncMaterials } from "@/lib/materials";
 import ArchivePage from "./ArchivePage";
 import { cloneDefaults, loadData, normalizeJobs, saveData } from "@/lib/storage";
 import { getSupabaseBrowser } from "@/lib/supabaseBrowser";
 import ApprovalsDialog from "./ApprovalsDialog";
+import BlockerDialog from "./BlockerDialog";
+import BottleneckDialog from "./BottleneckDialog";
 import ClientsDialog from "./ClientsDialog";
 import EmployeesDialog from "./EmployeesDialog";
 import JobCard, { STATE_COLORS, deriveJobStates } from "./JobCard";
+import MissingPartsDialog from "./MissingPartsDialog";
+import ShopTvBoard from "./ShopTvBoard";
+import StationView from "./StationView";
 import SubtaskCard, { SUBTASK_DRAG_PREFIX } from "./SubtaskCard";
 import SubtaskDialog from "./SubtaskDialog";
 import TemplatesDialog from "./TemplatesDialog";
+import TravelerView from "./TravelerView";
 import JobDialog from "./JobDialog";
 import JobPage from "./JobPage";
+import { stalledRooms } from "@/lib/aging";
+import { missingParts } from "@/lib/materials";
 
 function Clock() {
   const [now, setNow] = useState<Date | null>(null);
@@ -70,10 +80,14 @@ export default function Board({
   auth,
   jobId,
   view,
+  station,
+  traveler,
 }: {
   auth: BoardAuth | null;
   jobId?: string;
   view?: "archive";
+  station?: { jobId: string; roomId: string };
+  traveler?: { jobId: string; roomId: string };
 }) {
   const router = useRouter();
   const [data, setData] = useState<BoardData | null>(null);
@@ -97,6 +111,10 @@ export default function Board({
   const [adminBoard, setAdminBoard] = useState(true);
   const [editing, setEditing] = useState<{ job: Job; isNew: boolean } | null>(null);
   const [editingSubtask, setEditingSubtask] = useState<{ jobId: string; subtaskId: string } | null>(null);
+  const [shopTv, setShopTv] = useState(false);
+  const [showBottleneck, setShowBottleneck] = useState(false);
+  const [showMissing, setShowMissing] = useState(false);
+  const [pendingBlock, setPendingBlock] = useState<{ jobId: string; subtaskId: string } | null>(null);
 
   // What the UI treats as admin: a real admin can flip viewAsTeam on to
   // preview exactly what non-admins see.
@@ -291,7 +309,11 @@ export default function Board({
   // whose last room just finished moves to the archive.
   function commit(job: Job): Job {
     const previous = data?.jobs.find((j) => j.id === job.id);
-    return autoArchive(previous, advanceJob(job, data?.templates ?? []));
+    let next = syncMaterials(job);
+    const who = auth?.email || "Shop";
+    if (next.status === "Blocked" && !next.blocker) next = applyJobStatus(next, "Blocked", openBlocker("Other"), who);
+    if (previous?.status === "Blocked" && next.status !== "Blocked") next = applyJobStatus(next, next.status, undefined, who);
+    return autoArchive(previous, advanceJob(next, data?.templates ?? [], who));
   }
 
   function setArchived(id: string, archived: boolean) {
@@ -335,7 +357,19 @@ export default function Board({
     const job = data?.jobs.find((j) => j.id === jobId);
     const sub = job?.subtasks.find((s) => s.id === subtaskId);
     if (!sub) return;
-    patchSubtask(jobId, subtaskId, { ...sub, status, done: status === "Complete" });
+    if (status === "Blocked") {
+      setPendingBlock({ jobId, subtaskId });
+      return;
+    }
+    patchSubtask(jobId, subtaskId, applySubtaskStatus(sub, status, undefined, auth?.email || "Shop"));
+  }
+
+  function confirmBlock(category: BlockerCategory, note: string) {
+    if (!pendingBlock) return;
+    const job = data?.jobs.find((j) => j.id === pendingBlock.jobId);
+    const sub = job?.subtasks.find((s) => s.id === pendingBlock.subtaskId);
+    if (sub) patchSubtask(pendingBlock.jobId, pendingBlock.subtaskId, applySubtaskStatus(sub, "Blocked", openBlocker(category, note)));
+    setPendingBlock(null);
   }
 
   function subtaskStatus(s: Subtask): Status {
@@ -509,6 +543,32 @@ export default function Board({
         </div>
         <div className="flex items-center gap-2">
           <Clock />
+          {jobId === undefined && view !== "archive" && !station && !traveler && (
+            <div className="hidden items-center gap-2 min-[901px]:flex">
+              <button
+                className={`rounded-[10px] border px-[11px] py-2 text-[13px] font-bold ${
+                  shopTv ? "border-warn bg-accent text-[#17130c]" : "border-line bg-panel2"
+                }`}
+                onClick={() => setShopTv((v) => !v)}
+              >
+                {shopTv ? "Management" : "Shop TV"}
+              </button>
+              <button
+                className="rounded-[10px] border border-line bg-panel2 px-[11px] py-2 text-[13px] font-bold"
+                onClick={() => setShowBottleneck(true)}
+              >
+                Bottlenecks
+                {data ? ` · ${stalledRooms(activeJobs).length}` : ""}
+              </button>
+              <button
+                className="rounded-[10px] border border-line bg-panel2 px-[11px] py-2 text-[13px] font-bold"
+                onClick={() => setShowMissing(true)}
+              >
+                Missing Parts
+                {data ? ` · ${missingParts(activeJobs).length}` : ""}
+              </button>
+            </div>
+          )}
           <div className="relative">
             <button
               className={`flex h-10 w-10 items-center justify-center rounded-full border-2 bg-panel2 text-[15px] font-extrabold ${
@@ -666,7 +726,22 @@ export default function Board({
         </div>
       </header>
 
-      {jobId !== undefined && (
+      {station && (
+        <StationView
+          job={data.jobs.find((j) => j.id === station.jobId)}
+          roomId={station.roomId}
+          templates={data.templates}
+          canEdit={true}
+          changedBy={auth?.email || "Shop"}
+          onSave={(job) => saveJob(job, false)}
+        />
+      )}
+
+      {traveler && !station && (
+        <TravelerView job={data.jobs.find((j) => j.id === traveler.jobId)} roomId={traveler.roomId} />
+      )}
+
+      {jobId !== undefined && !station && !traveler && (
         <JobPage
           job={data.jobs.find((j) => j.id === jobId)}
           canEdit={showAdminUi || !auth}
@@ -691,8 +766,48 @@ export default function Board({
         />
       )}
 
-      {jobId === undefined && view !== "archive" && (
+      {jobId === undefined && view !== "archive" && !station && !traveler && shopTv && (
         <>
+          <section className="flex flex-wrap gap-2 px-[18px] pt-[14px] min-[901px]:hidden">
+            <button
+              className="rounded-[10px] border border-warn bg-accent px-[11px] py-2 text-[13px] font-bold text-[#17130c]"
+              onClick={() => setShopTv(false)}
+            >
+              Management
+            </button>
+            <button className="rounded-[10px] border border-line bg-panel2 px-[11px] py-2 text-[13px] font-bold" onClick={() => setShowBottleneck(true)}>
+              Bottlenecks · {stalledRooms(activeJobs).length}
+            </button>
+            <button className="rounded-[10px] border border-line bg-panel2 px-[11px] py-2 text-[13px] font-bold" onClick={() => setShowMissing(true)}>
+              Missing Parts · {missingParts(activeJobs).length}
+            </button>
+          </section>
+          <ShopTvBoard
+            jobs={activeJobs.filter(matches)}
+            onOpenStation={(id, roomId) => router.push(`/station/${encodeURIComponent(id)}/${encodeURIComponent(roomId)}`)}
+          />
+        </>
+      )}
+
+      {jobId === undefined && view !== "archive" && !station && !traveler && !shopTv && (
+        <>
+
+      <section className="flex flex-wrap gap-2 px-[18px] pt-[14px] min-[901px]:hidden">
+          <button
+            className={`rounded-[10px] border px-[11px] py-2 text-[13px] font-bold ${
+              shopTv ? "border-warn bg-accent text-[#17130c]" : "border-line bg-panel2"
+            }`}
+            onClick={() => setShopTv((v) => !v)}
+          >
+            {shopTv ? "Management" : "Shop TV"}
+          </button>
+          <button className="rounded-[10px] border border-line bg-panel2 px-[11px] py-2 text-[13px] font-bold" onClick={() => setShowBottleneck(true)}>
+            Bottlenecks · {stalledRooms(activeJobs).length}
+          </button>
+          <button className="rounded-[10px] border border-line bg-panel2 px-[11px] py-2 text-[13px] font-bold" onClick={() => setShowMissing(true)}>
+            Missing Parts · {missingParts(activeJobs).length}
+          </button>
+        </section>
 
       <section className="grid grid-cols-2 gap-2.5 p-[14px_18px] pb-0 min-[901px]:grid-cols-[minmax(220px,1.8fr)_repeat(2,minmax(140px,1fr))]">
           <input
@@ -882,6 +997,36 @@ export default function Board({
         })}
       </main>
         </>
+      )}
+
+      {showBottleneck && (
+        <BottleneckDialog
+          jobs={activeJobs}
+          onOpenJob={(id) => {
+            setShowBottleneck(false);
+            router.push(`/job/${encodeURIComponent(id)}`);
+          }}
+          onClose={() => setShowBottleneck(false)}
+        />
+      )}
+
+      {showMissing && (
+        <MissingPartsDialog
+          jobs={activeJobs}
+          onOpenJob={(id) => {
+            setShowMissing(false);
+            router.push(`/job/${encodeURIComponent(id)}`);
+          }}
+          onClose={() => setShowMissing(false)}
+        />
+      )}
+
+      {pendingBlock && (
+        <BlockerDialog
+          title="This task will move to the Blocked strip"
+          onConfirm={confirmBlock}
+          onClose={() => setPendingBlock(null)}
+        />
       )}
 
       {showApprovals && auth && <ApprovalsDialog selfId={auth.userId} onClose={() => setShowApprovals(false)} />}

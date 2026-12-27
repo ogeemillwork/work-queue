@@ -2,8 +2,12 @@
 
 import { Dispatch, SetStateAction, useState } from "react";
 import { JOB_STATES_ALPHA, Job, JobState, Materials, PIPELINE, Priority, StateTemplate, Status, Subtask } from "@/lib/types";
+import { jobHasPickList } from "@/lib/materials";
 import { newRoom, setRoomState } from "@/lib/rooms";
+import { stationPath, travelerPath } from "@/lib/qr";
+import DaysBadge from "./DaysBadge";
 import { STATE_COLORS } from "./JobCard";
+import Link from "next/link";
 
 // The editable parts of a job, shared by the job page (one per column) and
 // the job dialog (one per tab). Each edits a draft; the caller saves it.
@@ -114,6 +118,20 @@ export function RoomsSection({
               <span className="text-[12px] text-muted">
                 {current.filter((s) => s.done).length}/{current.length} done
               </span>
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <DaysBadge room={room} />
+              {room.blocker && !room.blocker.resolvedAt && (
+                <span className="rounded-full border border-danger px-[6px] py-[3px] text-[10px] font-extrabold text-[#ffb8b8]">
+                  {room.blocker.category}
+                </span>
+              )}
+              <Link href={stationPath(draft.id, room.id)} className="text-[12px] font-bold text-[#8ec8ef] underline">
+                Station
+              </Link>
+              <Link href={travelerPath(draft.id, room.id)} className="text-[12px] font-bold text-[#8ec8ef] underline">
+                QR traveler
+              </Link>
             </div>
           </div>
         );
@@ -417,12 +435,26 @@ export function DetailsSection({
       </div>
       <label className={labelCls}>
         Material readiness
-        <select className={inputCls} value={draft.materials} onChange={(e) => set("materials", e.target.value as Materials)}>
+        <select
+          className={inputCls}
+          value={draft.materials}
+          disabled={jobHasPickList(draft)}
+          onChange={(e) => set("materials", e.target.value as Materials)}
+        >
           <option value="Ready">Ready</option>
           <option value="Partial">Partial</option>
           <option value="Waiting">Waiting</option>
         </select>
+        {jobHasPickList(draft) && (
+          <span className="text-[12px] font-normal text-muted">Synced from the room pick lists.</span>
+        )}
       </label>
+      {draft.status === "Blocked" && draft.blocker && (
+        <div className="mb-3 rounded-xl border border-[#6d3232] bg-[#2a1818] px-3 py-2 text-[13px]">
+          <div className="font-bold text-[#ffb8b8]">{draft.blocker.category}</div>
+          {draft.blocker.note && <div className="text-muted">{draft.blocker.note}</div>}
+        </div>
+      )}
       <label className={labelCls}>
         Notes
         <textarea className={`${inputCls} resize-y`} rows={5} value={draft.notes} onChange={(e) => set("notes", e.target.value)} />

@@ -4,12 +4,15 @@ import { useState } from "react";
 import { Job, Priority, StateTemplate, Status } from "@/lib/types";
 import { STATE_COLORS } from "./JobCard";
 import { DetailsSection, LinksSection, RoomsSection, TasksSection, cleanJob } from "./JobSections";
+import PickListSection from "./PickListSection";
+import { syncMaterials } from "@/lib/materials";
 
-type Tab = "details" | "rooms" | "subtasks" | "links";
+type Tab = "details" | "rooms" | "picklist" | "subtasks" | "links";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "details", label: "Details" },
   { id: "rooms", label: "Rooms" },
+  { id: "picklist", label: "Pick list" },
   { id: "subtasks", label: "Subtasks" },
   { id: "links", label: "Links" },
 ];
@@ -45,7 +48,7 @@ export default function JobDialog({
   const roomName = (id?: string) => job.rooms.find((r) => r.id === id)?.name ?? "";
 
   function save() {
-    const cleaned = cleanJob(draft);
+    const cleaned = syncMaterials(cleanJob(draft));
     if (!cleaned.name) return;
     onSave(cleaned);
   }
@@ -210,6 +213,7 @@ export default function JobDialog({
           />
         )}
         {tab === "rooms" && <RoomsSection draft={draft} setDraft={setDraft} templates={templates} />}
+        {tab === "picklist" && <PickListSection draft={draft} setDraft={setDraft} />}
         {tab === "subtasks" && <TasksSection draft={draft} setDraft={setDraft} employees={employees} />}
         {tab === "links" && <LinksSection draft={draft} setDraft={setDraft} />}
 

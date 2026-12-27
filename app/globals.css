@@ -5,3 +5,10 @@
 body {
   @apply bg-canvas text-ink;
 }
+
+@media print {
+  body {
+    background: #fff;
+    color: #111;
+  }
+}
