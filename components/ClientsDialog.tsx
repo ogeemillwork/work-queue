@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 
-const inputCls = "w-full rounded-[10px] border border-line bg-[#0f151c] px-2.5 py-[9px] text-ink";
+const inputCls = "w-full rounded-[10px] border border-line bg-panel2 px-2.5 py-[9px] text-ink";
 
 export default function ClientsDialog({
   clients,
@@ -25,8 +25,8 @@ export default function ClientsDialog({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/70 p-4" onMouseDown={onClose}>
-      <div className="w-full max-w-[480px] rounded-[18px] border border-line bg-[#151c24] p-[18px] shadow-dialog" onMouseDown={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/25 p-4" onMouseDown={onClose}>
+      <div className="w-full max-w-[480px] rounded-[18px] border border-line bg-white p-[18px] shadow-dialog" onMouseDown={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between">
           <div>
             <h2 className="text-2xl font-bold">Clients</h2>

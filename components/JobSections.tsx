@@ -14,15 +14,15 @@ import Link from "next/link";
 
 type SetDraft = Dispatch<SetStateAction<Job>>;
 
-export const inputCls = "w-full rounded-[10px] border border-line bg-[#0f151c] px-2.5 py-[9px] text-ink";
+export const inputCls = "apple-focus w-full rounded-[12px] border-0 bg-panel2 px-2.5 py-[9px] text-ink";
 export const dateCls =
-  "w-full rounded-[10px] border border-[#d2d7dd] bg-white px-2.5 py-[9px] text-[#111] [color-scheme:light]";
-export const labelCls = "mb-3 grid gap-[5px] text-[13px] [font-weight:650]";
-const smallCls = "w-full rounded-[8px] border border-line bg-[#0f151c] px-2 py-[6px] text-[13px] text-ink";
+  "apple-focus w-full rounded-[12px] border-0 bg-panel2 px-2.5 py-[9px] text-ink [color-scheme:light]";
+export const labelCls = "mb-3 grid gap-[5px] text-[13px] font-medium";
+const smallCls = "apple-focus w-full rounded-[10px] border-0 bg-white px-2 py-[6px] text-[13px] text-ink ring-1 ring-black/[0.06]";
 const smallDateCls =
-  "w-full rounded-[8px] border border-[#d2d7dd] bg-white px-2 py-[6px] text-[13px] text-[#111] [color-scheme:light]";
-const btnCls = "rounded-[10px] border border-line bg-panel2 px-[11px] py-2 font-bold";
-const xBtnCls = "shrink-0 rounded-[8px] border border-line bg-panel2 px-2 py-[3px] text-xs font-bold";
+  "apple-focus w-full rounded-[10px] border-0 bg-white px-2 py-[6px] text-[13px] text-ink ring-1 ring-black/[0.06] [color-scheme:light]";
+const btnCls = "rounded-[12px] bg-panel2 px-[11px] py-2 font-semibold";
+const xBtnCls = "shrink-0 rounded-[8px] bg-white px-2 py-[3px] text-xs font-semibold text-muted ring-1 ring-black/[0.06]";
 
 /** Trim the free-text fields before saving. */
 export function cleanJob(d: Job): Job {
@@ -122,14 +122,14 @@ export function RoomsSection({
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <DaysBadge room={room} />
               {room.blocker && !room.blocker.resolvedAt && (
-                <span className="rounded-full border border-danger px-[6px] py-[3px] text-[10px] font-extrabold text-[#ffb8b8]">
+                <span className="rounded-full border border-danger px-[6px] py-[3px] text-[10px] font-extrabold text-[#D70015]">
                   {room.blocker.category}
                 </span>
               )}
-              <Link href={stationPath(draft.id, room.id)} className="text-[12px] font-bold text-[#8ec8ef] underline">
+              <Link href={stationPath(draft.id, room.id)} className="text-[12px] font-bold text-accent underline">
                 Station
               </Link>
-              <Link href={travelerPath(draft.id, room.id)} className="text-[12px] font-bold text-[#8ec8ef] underline">
+              <Link href={travelerPath(draft.id, room.id)} className="text-[12px] font-bold text-accent underline">
                 QR traveler
               </Link>
             </div>
@@ -335,7 +335,7 @@ export function LinksSection({ draft, setDraft }: { draft: Job; setDraft: SetDra
           href={draft.dropbox.trim()}
           target="_blank"
           rel="noreferrer"
-          className="-mt-1.5 mb-3 block truncate text-[13px] font-bold text-[#8ec8ef] underline"
+          className="-mt-1.5 mb-3 block truncate text-[13px] font-bold text-accent underline"
         >
           Open folder ↗
         </a>
@@ -451,7 +451,7 @@ export function DetailsSection({
       </label>
       {draft.status === "Blocked" && draft.blocker && (
         <div className="mb-3 rounded-xl border border-[#6d3232] bg-[#2a1818] px-3 py-2 text-[13px]">
-          <div className="font-bold text-[#ffb8b8]">{draft.blocker.category}</div>
+          <div className="font-bold text-[#D70015]">{draft.blocker.category}</div>
           {draft.blocker.note && <div className="text-muted">{draft.blocker.note}</div>}
         </div>
       )}

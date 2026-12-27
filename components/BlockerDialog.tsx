@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { BLOCKER_CATEGORIES, BlockerCategory } from "@/lib/types";
 
-const inputCls = "w-full rounded-[10px] border border-line bg-[#0f151c] px-2.5 py-[9px] text-ink";
+const inputCls = "apple-focus w-full rounded-[12px] border-0 bg-panel2 px-3 py-2.5 text-ink";
 
 export default function BlockerDialog({
   title,
@@ -18,30 +18,23 @@ export default function BlockerDialog({
   const [note, setNote] = useState("");
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto bg-black/70 p-4" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/25 p-4" onMouseDown={onClose}>
       <div
-        className="w-full max-w-[440px] rounded-[18px] border border-line bg-[#151c24] p-[18px] shadow-dialog"
+        className="w-full max-w-[420px] rounded-[20px] bg-white p-5 shadow-dialog ring-1 ring-black/[0.06]"
         onMouseDown={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between">
-          <div>
-            <h2 className="text-2xl font-bold">Mark blocked</h2>
-            <div className="text-[13px] text-muted">{title}</div>
-          </div>
-          <button className="px-2 text-[25px] leading-none" aria-label="Close" onClick={onClose}>
-            ×
-          </button>
-        </div>
-        <label className="mt-4 grid gap-[5px] text-[13px] [font-weight:650]">
-          Blocker category
+        <h2 className="text-[22px] font-semibold tracking-[-0.02em]">Mark blocked</h2>
+        <div className="mt-1 text-[13px] text-muted">{title}</div>
+        <label className="mt-4 grid gap-1.5 text-[13px] font-medium">
+          Category
           <select className={inputCls} value={category} onChange={(e) => setCategory(e.target.value as BlockerCategory)}>
             {BLOCKER_CATEGORIES.map((c) => (
               <option key={c}>{c}</option>
             ))}
           </select>
         </label>
-        <label className="mt-3 grid gap-[5px] text-[13px] [font-weight:650]">
-          Note (optional)
+        <label className="mt-3 grid gap-1.5 text-[13px] font-medium">
+          Note
           <textarea
             className={`${inputCls} resize-y`}
             rows={3}
@@ -50,13 +43,12 @@ export default function BlockerDialog({
             onChange={(e) => setNote(e.target.value)}
           />
         </label>
-        <div className="mt-[18px] flex gap-2 border-t border-line pt-3.5">
-          <span className="flex-1" />
-          <button className="rounded-[10px] border border-line bg-panel2 px-[11px] py-2 font-bold" onClick={onClose}>
+        <div className="mt-5 flex justify-end gap-2">
+          <button className="rounded-full bg-panel2 px-4 py-2 text-[14px] font-semibold" onClick={onClose}>
             Cancel
           </button>
           <button
-            className="rounded-[10px] border border-[#6d3232] bg-[#3b1d1d] px-[11px] py-2 font-bold text-[#ffb8b8]"
+            className="rounded-full bg-[#FF3B30] px-4 py-2 text-[14px] font-semibold text-white"
             onClick={() => onConfirm(category, note)}
           >
             Mark blocked

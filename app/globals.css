@@ -2,8 +2,44 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  color-scheme: light;
+}
+
+html,
 body {
-  @apply bg-canvas text-ink;
+  min-height: 100%;
+}
+
+body {
+  @apply bg-canvas font-sans text-ink antialiased;
+  letter-spacing: -0.011em;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+::selection {
+  background: rgba(0, 113, 227, 0.18);
+}
+
+.apple-toolbar {
+  background: rgba(245, 245, 247, 0.72);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+}
+
+.apple-focus:focus {
+  outline: none;
+  box-shadow: 0 0 0 4px rgba(0, 113, 227, 0.22);
+}
+
+.apple-ease {
+  transition: all 180ms cubic-bezier(0.25, 0.1, 0.25, 1);
 }
 
 @media print {

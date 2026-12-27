@@ -10,8 +10,8 @@ import { syncMaterials } from "@/lib/materials";
 
 function Column({ title, count, children }: { title: string; count?: number; children: ReactNode }) {
   return (
-    <section className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-line bg-panel">
-      <h2 className="flex items-center justify-between border-b border-line bg-panel2 px-3.5 py-3 text-[14px] font-bold uppercase tracking-[.08em]">
+    <section className="flex min-h-0 flex-col overflow-hidden rounded-[16px] bg-white shadow-card ring-1 ring-black/[0.06]">
+      <h2 className="flex items-center justify-between border-b border-black/[0.06] bg-panel2 px-3.5 py-3 text-[13px] font-semibold">
         {title}
         {count !== undefined && <span className="min-w-[24px] text-center text-[12px] font-normal text-muted">{count}</span>}
       </h2>
@@ -70,7 +70,7 @@ export default function JobPage({
     return (
       <div className="p-[18px]">
         <p className="text-[15px]">Job not found.</p>
-        <Link href="/" className="mt-2 inline-block font-bold text-[#8ec8ef] underline">
+        <Link href="/" className="mt-2 inline-block font-bold text-accent underline">
           ← Back to the board
         </Link>
       </div>
@@ -135,7 +135,7 @@ export default function JobPage({
               Discard
             </button>
             <button
-              className="rounded-[10px] border border-warn bg-accent px-[11px] py-1.5 text-[14px] font-bold text-[#17130c]"
+              className="rounded-[10px] border bg-accent text-white px-[11px] py-1.5 text-[14px] font-bold text-white"
               onClick={save}
             >
               Save
@@ -151,7 +151,7 @@ export default function JobPage({
           </span>
           {canEdit && (
             <button
-              className="rounded-[10px] border border-warn bg-accent px-[11px] py-1.5 text-[14px] font-bold text-[#17130c]"
+              className="rounded-[10px] border bg-accent text-white px-[11px] py-1.5 text-[14px] font-bold text-white"
               onClick={() => onArchive(false)}
             >
               Restore to board
@@ -195,7 +195,7 @@ export default function JobPage({
                   </button>
                 )}
                 <button
-                  className="rounded-[10px] border border-[#6d3232] bg-[#3b1d1d] px-[11px] py-2 font-bold text-[#ffb8b8]"
+                  className="rounded-[10px] border bg-[#FF3B30] text-white px-[11px] py-2 font-bold text-[#D70015]"
                   onClick={onDelete}
                 >
                   Delete Job

@@ -63,14 +63,14 @@ export default function SubtaskCard({
         )}
         {room && <DaysBadge room={room} />}
         {blocked && subtask.blocker && (
-          <span className="rounded-full border border-danger px-[7px] py-[3px] text-[11px] font-bold text-[#ffb8b8]">
+          <span className="rounded-full border border-danger px-[7px] py-[3px] text-[11px] font-bold text-[#D70015]">
             {subtask.blocker.category}
             {age !== null ? ` · ${age}d` : ""}
           </span>
         )}
       </div>
       {blocked && subtask.blocker?.note && (
-        <div className="mt-1.5 text-[12px] text-[#ffb8b8]">{subtask.blocker.note}</div>
+        <div className="mt-1.5 text-[12px] text-[#D70015]">{subtask.blocker.note}</div>
       )}
     </article>
   );

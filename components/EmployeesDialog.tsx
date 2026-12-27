@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { getSupabaseBrowser } from "@/lib/supabaseBrowser";
 import { Profile } from "@/lib/types";
 
-const inputCls = "w-full rounded-[10px] border border-line bg-[#0f151c] px-2.5 py-[9px] text-ink";
+const inputCls = "w-full rounded-[10px] border border-line bg-panel2 px-2.5 py-[9px] text-ink";
 
 function EmailField({ name, email, onSetEmail }: { name: string; email: string; onSetEmail: (email: string) => void }) {
   const [value, setValue] = useState(email);
@@ -18,7 +18,7 @@ function EmailField({ name, email, onSetEmail }: { name: string; email: string; 
   return (
     <input
       type="email"
-      className="w-full rounded-[10px] border border-line bg-[#0f151c] px-2.5 py-[5px] text-[13px] text-ink placeholder:text-muted"
+      className="w-full rounded-[10px] border border-line bg-panel2 px-2.5 py-[5px] text-[13px] text-ink placeholder:text-muted"
       placeholder="Add email…"
       aria-label={`Email for ${name}`}
       value={value}
@@ -96,7 +96,7 @@ function AccountsSection({ selfId, emails }: { selfId: string; emails: Record<st
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 {p.is_admin && (
-                  <span className="rounded-full border border-[#427193] px-[7px] py-[3px] text-[11px] font-bold text-[#8ec8ef]">
+                  <span className="rounded-full border border-[#427193] px-[7px] py-[3px] text-[11px] font-bold text-accent">
                     Admin
                   </span>
                 )}
@@ -108,7 +108,7 @@ function AccountsSection({ selfId, emails }: { selfId: string; emails: Record<st
                   disabled={isSelf || saving === p.id}
                   onClick={() => setAdmin(p, !p.is_admin)}
                   className={`relative h-5 w-9 shrink-0 rounded-full border transition-colors disabled:opacity-50 ${
-                    p.is_admin ? "border-warn bg-accent" : "border-line bg-panel"
+                    p.is_admin ? "bg-accent text-white" : "border-line bg-panel"
                   }`}
                 >
                   <span
@@ -156,8 +156,8 @@ export default function EmployeesDialog({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/70 p-4" onMouseDown={onClose}>
-      <div className="w-full max-w-[520px] rounded-[18px] border border-line bg-[#151c24] p-[18px] shadow-dialog" onMouseDown={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/25 p-4" onMouseDown={onClose}>
+      <div className="w-full max-w-[520px] rounded-[18px] border border-line bg-white p-[18px] shadow-dialog" onMouseDown={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between">
           <div>
             <h2 className="text-2xl font-bold">Employees</h2>

@@ -38,9 +38,9 @@ export default function MissingPartsDialog({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/70 p-4 print:static print:bg-white print:p-0" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/25 p-4 print:static print:bg-white print:p-0" onMouseDown={onClose}>
       <div
-        className="w-full max-w-[820px] rounded-[18px] border border-line bg-[#151c24] p-[18px] shadow-dialog print:max-w-none print:border-0 print:bg-white print:text-black print:shadow-none"
+        className="w-full max-w-[820px] rounded-[18px] border border-line bg-white p-[18px] shadow-dialog print:max-w-none print:border-0 print:bg-white print:text-black print:shadow-none"
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between print:hidden">
@@ -87,10 +87,10 @@ export default function MissingPartsDialog({
                       <span
                         className={`rounded-full border px-[7px] py-[2px] text-[11px] font-extrabold ${
                           item.status === "Missing"
-                            ? "border-danger text-[#ffb8b8]"
+                            ? "border-danger text-[#D70015]"
                             : item.status === "Needed"
                               ? "border-warn text-[#f0c86c]"
-                              : "border-info text-[#8ec8ef]"
+                              : "border-info text-accent"
                         }`}
                       >
                         {item.status}
@@ -104,7 +104,7 @@ export default function MissingPartsDialog({
                       </div>
                     </td>
                     <td className="py-2 pr-2">
-                      <button className="text-left font-bold text-[#8ec8ef] underline print:text-black print:no-underline" onClick={() => onOpenJob(job.id)}>
+                      <button className="text-left font-bold text-accent underline print:text-black print:no-underline" onClick={() => onOpenJob(job.id)}>
                         {job.name}
                       </button>
                       <div className="text-[12px] text-muted print:text-[#333]">{room.name}</div>

@@ -26,9 +26,9 @@ export default function BottleneckDialog({
   }, [onClose]);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/70 p-4" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/25 p-4" onMouseDown={onClose}>
       <div
-        className="w-full max-w-[720px] rounded-[18px] border border-line bg-[#151c24] p-[18px] shadow-dialog"
+        className="w-full max-w-[720px] rounded-[18px] border border-line bg-white p-[18px] shadow-dialog"
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between">
@@ -59,7 +59,7 @@ export default function BottleneckDialog({
                     {room.state}
                   </span>
                 </span>
-                <span className="shrink-0 text-[12px] font-bold text-[#ffb8b8]">
+                <span className="shrink-0 text-[12px] font-bold text-[#D70015]">
                   {days}d · {overdue}d over {threshold}d
                 </span>
               </button>

@@ -136,7 +136,7 @@ export default function JobCard({
           </span>
         )}
         {(job.blocker && !job.blocker.resolvedAt) || blockedRoom ? (
-          <span className="rounded-full border border-danger px-[7px] py-[3px] text-[11px] font-bold text-[#ffb8b8]">
+          <span className="rounded-full border border-danger px-[7px] py-[3px] text-[11px] font-bold text-[#D70015]">
             {(job.blocker && !job.blocker.resolvedAt ? job.blocker.category : blockedRoom?.blocker?.category) ?? "Blocked"}
           </span>
         ) : null}

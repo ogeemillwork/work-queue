@@ -30,7 +30,7 @@ export default function ShopTvBoard({
             {stalled.map(({ job, room, days }) => (
               <button
                 key={`${job.id}-${room.id}`}
-                className="rounded-full border border-danger bg-[#3b1d1d] px-3 py-1 text-[12px] font-bold text-[#ffb8b8]"
+                className="rounded-full bg-[#FFE5E3] px-3 py-1 text-[12px] font-semibold text-[#D70015]"
                 onClick={() => onOpenStation(job.id, room.id)}
               >
                 {job.name} · {room.name} · {days}d
@@ -57,8 +57,8 @@ export default function ShopTvBoard({
                   return (
                     <button
                       key={room.id}
-                      className={`mb-2 w-full rounded-xl border border-l-4 bg-card p-3 text-left ${
-                        late ? "border-danger" : "border-[#2b3743]"
+                      className={`mb-2 w-full rounded-xl border-l-4 bg-card p-3 text-left shadow-card ring-1 ring-black/[0.06] ${
+                        late ? "bg-[#FFF8F7]" : ""
                       }`}
                       style={{ borderLeftColor: late ? "#d85d5d" : STATE_COLORS[room.state] }}
                       onClick={() => onOpenStation(job.id, room.id)}
@@ -68,7 +68,7 @@ export default function ShopTvBoard({
                       <div className="mt-2 flex flex-wrap gap-1">
                         <DaysBadge room={room} large />
                         {room.blocker && !room.blocker.resolvedAt && (
-                          <span className="rounded-full border border-danger px-[6px] py-[3px] text-[11px] font-extrabold text-[#ffb8b8]">
+                          <span className="rounded-full border border-danger px-[6px] py-[3px] text-[11px] font-extrabold text-[#D70015]">
                             {room.blocker.category}
                           </span>
                         )}

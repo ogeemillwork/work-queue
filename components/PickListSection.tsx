@@ -4,8 +4,8 @@ import { Dispatch, SetStateAction, useState } from "react";
 import { addPickItem, patchPickItem, removePickItem } from "@/lib/materials";
 import { Job, PICK_CATEGORIES, PICK_STATUSES, PickCategory, PickStatus } from "@/lib/types";
 
-const smallCls = "w-full rounded-[8px] border border-line bg-[#0f151c] px-2 py-[6px] text-[13px] text-ink";
-const xBtnCls = "shrink-0 rounded-[8px] border border-line bg-panel2 px-2 py-[3px] text-xs font-bold";
+const smallCls = "apple-focus w-full rounded-[10px] border-0 bg-panel2 px-2.5 py-[8px] text-[13px] text-ink";
+const xBtnCls = "shrink-0 rounded-[8px] bg-white px-2 py-[3px] text-xs font-semibold text-muted ring-1 ring-black/[0.06]";
 
 type SetDraft = Dispatch<SetStateAction<Job>>;
 
@@ -49,7 +49,7 @@ export default function PickListSection({ draft, setDraft }: { draft: Job; setDr
       )}
       {room &&
         (room.pickList ?? []).map((item) => (
-          <div key={item.id} className="mb-2 rounded-xl border border-[#2b3743] bg-card p-2.5">
+          <div key={item.id} className="mb-2 rounded-[14px] bg-panel2 p-2.5">
             <div className="flex items-center gap-2">
               <input
                 className={`${smallCls} font-bold`}

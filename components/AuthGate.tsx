@@ -63,14 +63,14 @@ export default function AuthGate({
   if (!profile?.approved) {
     return (
       <div className="flex min-h-screen items-center justify-center p-4">
-        <div className="w-full max-w-[430px] rounded-[18px] border border-line bg-[#151c24] p-[22px] text-center shadow-dialog">
-          <h1 className="text-[22px] font-bold tracking-[.08em]">OGEE MILLWORK</h1>
+        <div className="w-full max-w-[400px] rounded-[22px] bg-white p-7 text-center shadow-dialog ring-1 ring-black/[0.06]">
+          <h1 className="text-[28px] font-semibold tracking-[-0.03em]">Ogee Millwork</h1>
           <p className="mt-4 text-[15px]">Your account is awaiting approval.</p>
           <p className="mt-2 text-[13px] text-muted">
             An admin needs to approve <span className="font-semibold">{session.user.email}</span> before
-            you can see the board.
+            you can see the queue.
           </p>
-          <button className="mt-6 rounded-[10px] border border-line bg-panel2 px-[11px] py-2 font-bold" onClick={signOut}>
+          <button className="mt-6 rounded-[12px] bg-panel2 px-4 py-2 font-semibold" onClick={signOut}>
             Sign out
           </button>
         </div>
