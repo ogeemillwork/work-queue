@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { BoardAuth, BoardData, BlockerCategory, Job, Priority, StateTemplate, Status, Subtask } from "@/lib/types";
-import { advanceJob, autoArchive, newRoom } from "@/lib/rooms";
+import { advanceJob, advanceRoom, autoArchive, newRoom } from "@/lib/rooms";
 import { applyJobStatus, applySubtaskStatus, openBlocker } from "@/lib/blockers";
 import { missingParts, syncMaterials } from "@/lib/materials";
 import { stalledRooms } from "@/lib/aging";
@@ -13,20 +13,15 @@ import { cloneDefaults, loadData, normalizeJobs, saveData } from "@/lib/storage"
 import { getSupabaseBrowser } from "@/lib/supabaseBrowser";
 import ApprovalsDialog from "./ApprovalsDialog";
 import BlockerDialog from "./BlockerDialog";
-import BoardsView from "./BoardsView";
-import BottlenecksView from "./BottlenecksView";
 import ClientsDialog from "./ClientsDialog";
 import EmployeesDialog from "./EmployeesDialog";
-import InspectorSheet from "./InspectorSheet";
 import JobFolder from "./JobFolder";
-import MaterialsFlowView from "./MaterialsFlowView";
-import SegmentedControl from "./SegmentedControl";
-import ShopTvBoard from "./ShopTvBoard";
+import JobsList from "./JobsList";
+import QuickAddSheet from "./QuickAddSheet";
+import ShopFloorBoard from "./ShopFloorBoard";
+import SimpleToday from "./SimpleToday";
 import StationView from "./StationView";
 import TemplatesDialog from "./TemplatesDialog";
-import TimelineView from "./TimelineView";
-import TodayView from "./TodayView";
-import TodosView from "./TodosView";
 import TravelerView from "./TravelerView";
 import JobDialog from "./JobDialog";
 
@@ -92,9 +87,10 @@ export default function Board({
   const [editingSubtask, setEditingSubtask] = useState<{ jobId: string; subtaskId: string } | null>(null);
   const [shopTv, setShopTv] = useState(false);
   const [pendingBlock, setPendingBlock] = useState<{ jobId: string; subtaskId: string } | null>(null);
-  const [primaryView, setPrimaryView] = useState<"today" | "boards" | "timeline" | "todos" | "materials" | "bottlenecks" | "archive">(
+  const [primaryView, setPrimaryView] = useState<"today" | "jobs" | "shop" | "archive">(
     view === "archive" ? "archive" : "today"
   );
+  const [quickAdd, setQuickAdd] = useState(false);
   const [summaryFilter, setSummaryFilter] = useState<"all" | "blocked" | "aging" | "missing">("all");
   const [inspector, setInspector] = useState<{ jobId: string; roomId?: string } | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -561,7 +557,7 @@ export default function Board({
     if (view !== "archive") router.push("/archive");
   }
 
-  function openPrimary(next: "today" | "boards" | "timeline" | "todos" | "materials" | "bottlenecks" | "archive") {
+  function openPrimary(next: "today" | "jobs" | "shop" | "archive") {
     setInspector(null);
     setShopTv(false);
     if (next === "archive") {
@@ -573,148 +569,62 @@ export default function Board({
   }
 
   return (
-    <div className={`min-h-screen bg-canvas md:pb-0 ${home && !station && !traveler ? "pb-[calc(64px+env(safe-area-inset-bottom))]" : ""}`}>
+    <div className={`min-h-screen bg-canvas md:pb-0 ${!station && !traveler ? "pb-[calc(72px+env(safe-area-inset-bottom))]" : ""}`}>
       <header className="apple-toolbar sticky top-0 z-20 border-b border-black/[0.06]">
-        <div className="mx-auto flex max-w-[1180px] flex-wrap items-center gap-3 px-4 py-3 sm:px-6">
+        <div className="mx-auto flex max-w-[980px] items-center gap-3 px-4 py-3">
           <div className="min-w-0">
             <div className="text-[17px] font-semibold tracking-[-0.022em]">Ogee Millwork</div>
             <div className="text-[12px] text-muted">{dbMode ? "Shared shop queue" : "Local preview"}</div>
           </div>
-          {home && !station && !traveler && (
-            <div className="order-3 hidden w-full overflow-x-auto md:order-none md:flex md:w-auto md:flex-1 md:justify-center">
-              <SegmentedControl
-                value={showingArchive ? "archive" : primaryView}
-                onChange={openPrimary}
-                options={[
-                  { id: "today", label: "Today" },
-                  { id: "boards", label: "Boards" },
-                  { id: "timeline", label: "Timeline" },
-                  { id: "todos", label: "To-Dos" },
-                  { id: "materials", label: "Materials" },
-                  { id: "bottlenecks", label: "Bottlenecks" },
-                ]}
-              />
-            </div>
-          )}
-          <div className="ml-auto flex items-center gap-2">
-            {home && (
-              <input
-                ref={searchRef}
-                type="search"
-                className="apple-focus hidden w-[220px] rounded-full border-0 bg-white/80 px-3 py-2 text-[13px] shadow-card ring-1 ring-black/[0.06] md:block"
-                placeholder="Search  ⌘K"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-            )}
-            <button
-              type="button"
-              className="hidden rounded-full bg-white px-3 py-2 text-[13px] font-semibold ring-1 ring-black/[0.06] sm:inline"
-              onClick={() => setShowEmployees(true)}
-            >
-              Employees
-            </button>
-            <button
-              type="button"
-              className="hidden rounded-full bg-white px-3 py-2 text-[13px] font-semibold ring-1 ring-black/[0.06] sm:inline"
-              onClick={() => setShowClients(true)}
-            >
-              Clients
-            </button>
-            <button
-              type="button"
-              className="hidden rounded-full bg-white px-3 py-2 text-[13px] font-semibold ring-1 ring-black/[0.06] sm:inline"
-              onClick={() => openArchive()}
-            >
-              Archive
-            </button>
-            {canEdit && home && (
+          <nav className="ml-auto hidden items-center gap-1 md:flex">
+            {([
+              ["today", "Today"],
+              ["jobs", "Jobs"],
+              ["shop", "Shop Floor"],
+            ] as const).map(([id, label]) => (
               <button
+                key={id}
                 type="button"
-                className="rounded-full bg-accent px-3.5 py-2 text-[13px] font-semibold text-white apple-ease hover:bg-[#0077ED]"
-                onClick={() => setEditing({ job: newJob(data.employees, data.templates), isNew: true })}
+                className={`rounded-full px-3 py-2 text-[13px] font-semibold ${primaryView === id && !showingArchive && !jobId ? "bg-ink text-white" : "text-muted"}`}
+                onClick={() => openPrimary(id)}
               >
-                + New Job
+                {label}
               </button>
-            )}
-            <div className="relative">
-              <button
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-[13px] font-semibold shadow-card ring-1 ring-black/[0.06]"
-                aria-label="Account menu"
-                onClick={() => setMenuOpen((v) => !v)}
-              >
-                {(auth?.email?.[0] ?? "O").toUpperCase()}
-              </button>
-              {menuOpen && (
-                <>
-                  <div className="fixed inset-0 z-30" onClick={() => setMenuOpen(false)} />
-                  <div className="absolute right-0 top-[44px] z-40 w-[240px] rounded-[16px] bg-white p-2 shadow-dialog ring-1 ring-black/[0.06]">
-                    <div className="border-b border-black/[0.06] px-2.5 pb-2 pt-1">
-                      <div className="truncate text-[13px] font-semibold">{auth ? auth.email : "Local preview"}</div>
-                      <div className="text-[11px] text-muted">{auth ? (showAdminUi ? "Admin" : "Team member") : "Not signed in"}</div>
-                    </div>
-                    {canEdit && (
-                      <button className="mt-1 w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => { setShowTemplates(true); setMenuOpen(false); }}>
-                        Task templates
-                      </button>
-                    )}
-                    <button className="w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => { setShowEmployees(true); setMenuOpen(false); }}>
-                      Employees
-                    </button>
-                    <button className="w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => { setShowClients(true); setMenuOpen(false); }}>
-                      Clients
-                    </button>
-                    {showAdminUi && auth && (
-                      <button className="w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => { setShowApprovals(true); setMenuOpen(false); }}>
-                        Approvals
-                      </button>
-                    )}
-                    <button className="w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => { openPrimary("materials"); setMenuOpen(false); }}>
-                      Materials
-                    </button>
-                    <button className="w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => { openPrimary("bottlenecks"); setMenuOpen(false); }}>
-                      Bottlenecks
-                    </button>
-                    <button className="w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => { openArchive(); setMenuOpen(false); }}>
-                      Archive
-                    </button>
-                    <button className="w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => { setShopTv((v) => !v); setMenuOpen(false); setPrimaryView("today"); }}>
-                      {shopTv ? "Today" : "Shop TV"}
-                    </button>
-                    {showAdminUi && (
-                      <button className="flex w-full items-center justify-between rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => setAdminBoard((v) => !v)}>
-                        Admin mode
-                        <span className="text-[12px] text-muted">{adminBoard ? "On" : "Off"}</span>
-                      </button>
-                    )}
-                    {auth?.isAdmin && (
-                      <button className="flex w-full items-center justify-between rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => setViewAsTeam((v) => !v)}>
-                        View as team
-                        <span className="text-[12px] text-muted">{viewAsTeam ? "On" : "Off"}</span>
-                      </button>
-                    )}
-                    {auth && (
-                      <button className="mt-1 w-full rounded-[10px] border-t border-black/[0.06] px-2.5 py-2 text-left text-[14px] font-medium text-[#D70015]" onClick={auth.signOut}>
-                        Sign out
-                      </button>
-                    )}
+            ))}
+          </nav>
+          <div className="relative ml-auto md:ml-0">
+            <button
+              className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-[13px] font-semibold shadow-card ring-1 ring-black/[0.06]"
+              aria-label="Settings"
+              onClick={() => setMenuOpen((v) => !v)}
+            >
+              {(auth?.email?.[0] ?? "O").toUpperCase()}
+            </button>
+            {menuOpen && (
+              <>
+                <div className="fixed inset-0 z-30" onClick={() => setMenuOpen(false)} />
+                <div className="absolute right-0 top-[48px] z-40 w-[240px] rounded-[16px] bg-white p-2 shadow-dialog ring-1 ring-black/[0.06]">
+                  <div className="border-b border-black/[0.06] px-2.5 pb-2 pt-1">
+                    <div className="truncate text-[13px] font-semibold">{auth ? auth.email : "Local preview"}</div>
+                    <div className="text-[11px] text-muted">{auth ? (showAdminUi ? "Admin" : "Team member") : "Not signed in"}</div>
                   </div>
-                </>
-              )}
-            </div>
+                  <button className="mt-1 w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => { setShowEmployees(true); setMenuOpen(false); }}>Employees</button>
+                  <button className="w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => { setShowClients(true); setMenuOpen(false); }}>Clients</button>
+                  {canEdit && (
+                    <button className="w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => { setShowTemplates(true); setMenuOpen(false); }}>Task templates</button>
+                  )}
+                  {showAdminUi && auth && (
+                    <button className="w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => { setShowApprovals(true); setMenuOpen(false); }}>Approvals</button>
+                  )}
+                  <button className="w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => { openArchive(); setMenuOpen(false); }}>Archive</button>
+                  {auth && (
+                    <button className="mt-1 w-full rounded-[10px] border-t border-black/[0.06] px-2.5 py-2 text-left text-[14px] font-medium text-[#D70015]" onClick={auth.signOut}>Sign out</button>
+                  )}
+                </div>
+              </>
+            )}
           </div>
         </div>
-        {home && (
-          <div className="px-4 pb-3 md:hidden">
-            <input
-              type="search"
-              className="apple-focus w-full rounded-full border-0 bg-white px-3 py-2.5 text-[16px] shadow-card ring-1 ring-black/[0.06]"
-              placeholder="Search jobs"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </div>
-        )}
       </header>
 
       {station && (
@@ -737,6 +647,7 @@ export default function Board({
           job={data.jobs.find((j) => j.id === jobId)}
           canEdit={canEdit}
           templates={data.templates}
+          employees={data.employees}
           onSave={(job) => saveJob(job, false)}
           onEdit={(job) => setEditing({ job, isNew: false })}
           onDelete={() => {
@@ -746,91 +657,96 @@ export default function Board({
         />
       )}
 
-      {home && !showingArchive && !shopTv && primaryView === "today" && (
-        <TodayView
-          jobs={activeJobs.filter(matches)}
-          employees={data.employees}
-          onOpenRoom={(id, roomId) => setInspector({ jobId: id, roomId })}
+      {home && !showingArchive && primaryView === "today" && (
+        <SimpleToday jobs={activeJobs} onOpenJob={(id, hash) => router.push(`/job/${encodeURIComponent(id)}${hash ? `#${hash}` : ""}`)} />
+      )}
+
+      {home && !showingArchive && primaryView === "jobs" && (
+        <JobsList
+          jobs={activeJobs}
+          archivedCount={archivedJobs.length}
           onOpenJob={(id) => router.push(`/job/${encodeURIComponent(id)}`)}
+          onOpenArchive={() => openArchive()}
         />
       )}
 
-      {home && !showingArchive && !shopTv && primaryView === "boards" && (
-        <BoardsView
-          jobs={activeJobs.filter(matches)}
-          onOpenRoom={(id, roomId) => setInspector({ jobId: id, roomId })}
-          onOpenJob={(id) => router.push(`/job/${encodeURIComponent(id)}`)}
-        />
-      )}
-
-      {home && !showingArchive && !shopTv && primaryView === "timeline" && (
-        <TimelineView
-          jobs={activeJobs.filter(matches)}
-          employees={data.employees}
-          onOpenJob={(id) => router.push(`/job/${encodeURIComponent(id)}`)}
-        />
-      )}
-
-      {home && !showingArchive && !shopTv && primaryView === "todos" && (
-        <TodosView
-          jobs={activeJobs.filter(matches)}
-          employees={data.employees}
+      {home && !showingArchive && primaryView === "shop" && (
+        <ShopFloorBoard
+          jobs={activeJobs}
           canEdit={canEdit}
-          onSaveJob={(job) => saveJob(job, false)}
-          onOpenRoom={(id, roomId) => setInspector({ jobId: id, roomId })}
+          onOpenRoom={(id, roomId) => router.push(`/job/${encodeURIComponent(id)}#room-${encodeURIComponent(roomId)}`)}
+          onAdvance={(id, roomId) => {
+            const job = data.jobs.find((j) => j.id === id);
+            if (!job) return;
+            saveJob(advanceRoom(job, roomId, data.templates, auth?.email || "Shop"), false);
+          }}
         />
-      )}
-
-      {home && !showingArchive && !shopTv && primaryView === "materials" && (
-        <MaterialsFlowView
-          jobs={activeJobs.filter(matches)}
-          canEdit={canEdit}
-          onSaveJob={(job) => saveJob(job, false)}
-          onOpenRoom={(id, roomId) => setInspector({ jobId: id, roomId })}
-        />
-      )}
-
-      {home && shopTv && !showingArchive && (
-        <ShopTvBoard
-          jobs={activeJobs.filter(matches)}
-          onOpenStation={(id, roomId) => router.push(`/station/${encodeURIComponent(id)}/${encodeURIComponent(roomId)}`)}
-        />
-      )}
-
-      {home && !shopTv && !showingArchive && primaryView === "bottlenecks" && (
-        <BottlenecksView jobs={activeJobs.filter(matches)} onOpenRoom={(id, roomId) => setInspector({ jobId: id, roomId })} />
       )}
 
       {showingArchive && !station && !traveler && jobId === undefined && (
         <ArchivePage jobs={archivedJobs} canEdit={canEdit} onRestore={(id) => setArchived(id, false)} />
       )}
 
-      {inspectorJob && (
-        <InspectorSheet
-          job={inspectorJob}
-          roomId={inspector?.roomId}
-          templates={data.templates}
-          canEdit={canEdit}
-          changedBy={auth?.email || "Shop"}
-          onSave={(job) => saveJob(job, false)}
-          onOpenJobPage={() => {
-            setInspector(null);
-            router.push(`/job/${encodeURIComponent(inspectorJob.id)}`);
+      {!station && !traveler && (
+        <button
+          type="button"
+          aria-label="Add"
+          className="fixed bottom-[calc(76px+env(safe-area-inset-bottom))] right-4 z-30 flex h-14 w-14 items-center justify-center rounded-full bg-accent text-[28px] font-semibold text-white shadow-dialog md:bottom-6"
+          onClick={() => setQuickAdd(true)}
+        >
+          +
+        </button>
+      )}
+
+      <nav className="mobile-tabbar fixed inset-x-0 bottom-0 z-30 border-t border-black/[0.06] bg-white/90 backdrop-blur-xl md:hidden">
+        <div className="grid grid-cols-3">
+          {([
+            ["today", "Today"],
+            ["jobs", "Jobs"],
+            ["shop", "Shop Floor"],
+          ] as const).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              className={`flex min-h-[52px] items-center justify-center text-[13px] font-semibold ${primaryView === id && !jobId && !showingArchive ? "text-accent" : "text-muted"}`}
+              onClick={() => openPrimary(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </nav>
+
+      {quickAdd && (
+        <QuickAddSheet
+          jobs={activeJobs}
+          employees={data.employees}
+          onClose={() => setQuickAdd(false)}
+          onNewJob={() => {
+            setQuickAdd(false);
+            setEditing({ job: newJob(data.employees, data.templates), isNew: true });
           }}
-          onEdit={(job) => {
-            setInspector(null);
-            setEditing({ job, isNew: false });
+          onAddTask={(id, title, roomId, employee, due) => {
+            const job = data.jobs.find((j) => j.id === id);
+            if (!job) return;
+            const room = job.rooms.find((r) => r.id === roomId) ?? job.rooms[0];
+            saveJob({
+              ...job,
+              subtasks: [...job.subtasks, { id: `st-${Date.now()}`, title, employee, due, done: false, status: "Queued", state: room?.state ?? "Discovery", roomId: room?.id }],
+            }, false);
+            setQuickAdd(false);
           }}
-          onClose={() => setInspector(null)}
+          onNote={(id, note) => {
+            const job = data.jobs.find((j) => j.id === id);
+            if (!job) return;
+            saveJob({ ...job, notes: job.notes ? `${job.notes}\n\n${note}` : note }, false);
+            setQuickAdd(false);
+          }}
         />
       )}
 
       {pendingBlock && (
-        <BlockerDialog
-          title="This task will be marked blocked"
-          onConfirm={confirmBlock}
-          onClose={() => setPendingBlock(null)}
-        />
+        <BlockerDialog title="This task will be marked blocked" onConfirm={confirmBlock} onClose={() => setPendingBlock(null)} />
       )}
 
       {showApprovals && auth && <ApprovalsDialog selfId={auth.userId} onClose={() => setShowApprovals(false)} />}
@@ -877,43 +793,6 @@ export default function Board({
           onDelete={() => deleteJob(editing.job.id)}
           onClose={() => setEditing(null)}
         />
-      )}
-
-      {home && !station && !traveler && (
-        <nav className="mobile-tabbar fixed inset-x-0 bottom-0 z-30 border-t border-black/[0.06] bg-white/90 backdrop-blur-xl md:hidden">
-          <div className="grid grid-cols-5">
-            {(
-              [
-                ["today", "Today"],
-                ["boards", "Board"],
-                ["todos", "To-Dos"],
-                ["timeline", "Timeline"],
-                ["more", "More"],
-              ] as const
-            ).map(([id, label]) => {
-              const active = id === "more" ? menuOpen || primaryView === "materials" || primaryView === "bottlenecks" || showingArchive : primaryView === id && !showingArchive;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  className={`flex min-h-[52px] flex-col items-center justify-center text-[11px] font-semibold ${
-                    active ? "text-accent" : "text-muted"
-                  }`}
-                  onClick={() => {
-                    if (id === "more") {
-                      setMenuOpen((v) => !v);
-                      return;
-                    }
-                    setMenuOpen(false);
-                    openPrimary(id);
-                  }}
-                >
-                  {label}
-                </button>
-              );
-            })}
-          </div>
-        </nav>
       )}
     </div>
   );

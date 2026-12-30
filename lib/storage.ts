@@ -6,7 +6,7 @@ import { BoardData, Job, JobState, Room } from "./types";
 
 // v11: v2 shop-ops preview data (stage aging, blockers, pick lists). A new
 // key so browsers holding the previous preview list start fresh.
-const STORAGE_KEY = "ogee-pma-v13-local";
+const STORAGE_KEY = "ogee-pma-v15-local";
 
 export function cloneDefaults(): BoardData {
   const data: BoardData = JSON.parse(JSON.stringify(OGEE_DEFAULTS));
