@@ -1,4 +1,4 @@
-import { JOB_STATES, Job, JobState, PIPELINE, Room, StateTemplate, Subtask } from "./types";
+import { JOB_STATES, Job, JobState, PIPELINE, Room, StageHistoryEntry, StateTemplate, Subtask } from "./types";
 
 // Rooms walk the pipeline on their own. A room leaves its current state once
 // every subtask of that state is done; on entering a state it gets that
@@ -6,6 +6,10 @@ import { JOB_STATES, Job, JobState, PIPELINE, Room, StateTemplate, Subtask } fro
 
 function uid(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function nowIso(): string {
+  return new Date().toISOString();
 }
 
 export function templatesFor(state: JobState, templates: StateTemplate[]): StateTemplate[] {
@@ -18,6 +22,38 @@ function tasksIn(subtasks: Subtask[], roomId: string, state: JobState): Subtask[
 
 function nextState(state: JobState): JobState {
   return PIPELINE[PIPELINE.indexOf(state) + 1] ?? "Complete";
+}
+
+/** Close the open history visit and start a new one for `state`. */
+export function enterStage(room: Room, state: JobState, changedBy = "", at = nowIso()): Room {
+  const history: StageHistoryEntry[] = [...(room.stageHistory ?? [])];
+  const last = history[history.length - 1];
+  if (last && !last.exitedAt) {
+    history[history.length - 1] = { ...last, exitedAt: at };
+  } else if (room.stageEnteredAt && room.state !== state) {
+    history.push({
+      stage: room.state,
+      enteredAt: room.stageEnteredAt,
+      exitedAt: at,
+      changedBy: changedBy || undefined,
+    });
+  }
+  history.push({ stage: state, enteredAt: at, changedBy: changedBy || undefined });
+  const next: Room = { ...room, state, stageEnteredAt: at, stageHistory: history };
+  if (state !== "Adjustment") delete next.returnState;
+  return next;
+}
+
+/** Stamp a room that has never recorded its current stage. */
+export function ensureStageStamp(room: Room, at = nowIso()): Room {
+  if (room.stageEnteredAt) return room;
+  return {
+    ...room,
+    stageEnteredAt: at,
+    stageHistory: room.stageHistory?.length
+      ? room.stageHistory
+      : [{ stage: room.state, enteredAt: at }],
+  };
 }
 
 /** Subtasks to add when `room` enters `state`, skipping templates it already has open. */
@@ -46,19 +82,40 @@ export function instantiateTemplates(
 }
 
 /** A fresh room at the start of the pipeline, with its Discovery templates. */
-export function newRoom(name: string, templates: StateTemplate[]): { room: Room; subtasks: Subtask[] } {
-  const room: Room = { id: uid("room"), name, state: PIPELINE[0] };
+export function newRoom(
+  name: string,
+  templates: StateTemplate[],
+  changedBy = ""
+): { room: Room; subtasks: Subtask[] } {
+  const at = nowIso();
+  const room: Room = {
+    id: uid("room"),
+    name,
+    state: PIPELINE[0],
+    stageEnteredAt: at,
+    stageHistory: [{ stage: PIPELINE[0], enteredAt: at, changedBy: changedBy || undefined }],
+    pickList: [],
+  };
   return { room, subtasks: instantiateTemplates([], room.id, room.state, templates) };
 }
 
 /** Manually put a room in a state (the admin override). */
-export function setRoomState(job: Job, roomId: string, state: JobState, templates: StateTemplate[]): Job {
+export function setRoomState(
+  job: Job,
+  roomId: string,
+  state: JobState,
+  templates: StateTemplate[],
+  changedBy = ""
+): Job {
   const room = job.rooms.find((r) => r.id === roomId);
   if (!room || room.state === state) return job;
   const moved: Room =
     state === "Adjustment"
-      ? { ...room, state, returnState: room.state === "Adjustment" ? room.returnState : room.state }
-      : { id: room.id, name: room.name, state };
+      ? {
+          ...enterStage(room, state, changedBy),
+          returnState: room.state === "Adjustment" ? room.returnState : room.state,
+        }
+      : enterStage(room, state, changedBy);
   return {
     ...job,
     rooms: job.rooms.map((r) => (r.id === roomId ? moved : r)),
@@ -71,13 +128,13 @@ function isFinished(tasks: Subtask[]): boolean {
 }
 
 /** Move every room whose current state's work is all done to its next state. */
-export function advanceJob(job: Job, templates: StateTemplate[]): Job {
+export function advanceJob(job: Job, templates: StateTemplate[], changedBy = ""): Job {
   let subtasks = job.subtasks;
   const rooms = job.rooms.map((original) => {
     let room = original;
     if (room.state === "Adjustment") {
       if (!isFinished(tasksIn(subtasks, room.id, "Adjustment"))) return room;
-      room = { id: room.id, name: room.name, state: room.returnState ?? PIPELINE[0] };
+      room = enterStage(room, room.returnState ?? PIPELINE[0], changedBy);
     }
     if (room.state === "Complete" || !isFinished(tasksIn(subtasks, room.id, room.state))) return room;
     // Walk forward, adding each state's templates, until a state has open
@@ -87,9 +144,24 @@ export function advanceJob(job: Job, templates: StateTemplate[]): Job {
       state = nextState(state);
       subtasks = [...subtasks, ...instantiateTemplates(subtasks, room.id, state, templates)];
     } while (state !== "Complete" && !tasksIn(subtasks, room.id, state).some((s) => !s.done));
-    return { ...room, state };
+    return enterStage(room, state, changedBy);
   });
   return syncJobState({ ...job, rooms, subtasks });
+}
+
+/** Shop-floor / bot: send a room to the next pipeline stage even if work remains. */
+export function advanceRoom(
+  job: Job,
+  roomId: string,
+  templates: StateTemplate[],
+  changedBy = ""
+): Job {
+  const room = job.rooms.find((r) => r.id === roomId);
+  if (!room || room.state === "Complete") return job;
+  if (room.state === "Adjustment") {
+    return setRoomState(job, roomId, room.returnState ?? PIPELINE[0], templates, changedBy);
+  }
+  return setRoomState(job, roomId, nextState(room.state), templates, changedBy);
 }
 
 function allComplete(job: Job | undefined): boolean {

@@ -2,6 +2,8 @@
 
 import { Job, JobState, Priority } from "@/lib/types";
 import { roomStates } from "@/lib/rooms";
+import { isStalled } from "@/lib/aging";
+import DaysBadge from "./DaysBadge";
 
 const PRIORITY_BORDER: Record<Priority, string> = {
   Urgent: "border-l-[#a855f7]",
@@ -75,12 +77,14 @@ export default function JobCard({
   const employeeTasks = selectedEmployee ? job.subtasks.filter((s) => s.employee === selectedEmployee) : [];
   const byState = colorBy === "state";
   const states = deriveJobStates(job);
+  const stalled = job.rooms.some((r) => isStalled(r));
+  const blockedRoom = job.rooms.find((r) => r.blocker && !r.blocker.resolvedAt);
 
   return (
     <article
-      className={`mb-2.5 cursor-pointer rounded-xl border border-[#2b3743] border-l-4 bg-card p-3 shadow-card ${
-        byState ? "" : PRIORITY_BORDER[job.priority]
-      }`}
+      className={`mb-2.5 cursor-pointer rounded-xl border border-l-4 bg-card p-3 shadow-card ${
+        stalled ? "border-danger" : "border-[#2b3743]"
+      } ${byState ? "" : PRIORITY_BORDER[job.priority]}`}
       style={byState ? { borderLeftColor: STATE_COLORS[states[0]] } : undefined}
       draggable
       onDragStart={(e) => {
@@ -98,12 +102,14 @@ export default function JobCard({
           {byState ? (
             job.rooms.length > 0 ? (
               job.rooms.map((r) => (
-                <span
-                  key={r.id}
-                  className="h-fit shrink-0 rounded-full border border-current px-[6px] py-[3px] text-[10px] font-extrabold"
-                  style={{ color: STATE_COLORS[r.state] }}
-                >
-                  {job.rooms.length > 1 ? `${r.name} · ${r.state}` : r.state}
+                <span key={r.id} className="flex flex-wrap justify-end gap-1">
+                  <span
+                    className="h-fit shrink-0 rounded-full border border-current px-[6px] py-[3px] text-[10px] font-extrabold"
+                    style={{ color: STATE_COLORS[r.state] }}
+                  >
+                    {job.rooms.length > 1 ? `${r.name} · ${r.state}` : r.state}
+                  </span>
+                  <DaysBadge room={r} />
                 </span>
               ))
             ) : (
@@ -123,13 +129,23 @@ export default function JobCard({
           )}
         </div>
       </div>
-      {total > 0 && (
-        <div className="mb-[7px] mt-[9px] flex flex-wrap gap-[5px]">
+      <div className="mb-[7px] mt-[9px] flex flex-wrap gap-[5px]">
+        {total > 0 && (
           <span className="rounded-full border border-[#52606e] px-[7px] py-[3px] text-[11px] font-bold text-[#bcc8d4]">
             {done}/{total} subtasks
           </span>
-        </div>
-      )}
+        )}
+        {(job.blocker && !job.blocker.resolvedAt) || blockedRoom ? (
+          <span className="rounded-full border border-danger px-[7px] py-[3px] text-[11px] font-bold text-[#D70015]">
+            {(job.blocker && !job.blocker.resolvedAt ? job.blocker.category : blockedRoom?.blocker?.category) ?? "Blocked"}
+          </span>
+        ) : null}
+        {job.materials !== "Ready" && (
+          <span className="rounded-full border border-warn px-[7px] py-[3px] text-[11px] font-bold text-[#f0c86c]">
+            Materials {job.materials}
+          </span>
+        )}
+      </div>
       <div className="mt-[9px] grid gap-1 text-xs text-muted">
         <span>
           Lead: <b className="font-bold text-[#dce3ea]">{job.lead || "—"}</b>

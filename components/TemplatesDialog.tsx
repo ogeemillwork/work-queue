@@ -5,7 +5,7 @@ import { JobState, PIPELINE, StateTemplate } from "@/lib/types";
 import { templatesFor } from "@/lib/rooms";
 import { STATE_COLORS } from "./JobCard";
 
-const inputCls = "w-full rounded-[10px] border border-line bg-[#0f151c] px-2.5 py-[9px] text-ink";
+const inputCls = "w-full rounded-[10px] border border-line bg-panel2 px-2.5 py-[9px] text-ink";
 const smallBtn = "rounded-[10px] border border-line bg-panel2 px-[11px] py-2 text-xs font-bold disabled:opacity-40";
 
 // Every state a room can be in, in the order the wizard walks them.
@@ -60,9 +60,9 @@ export default function TemplatesDialog({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/70 p-4" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/25 p-4" onMouseDown={onClose}>
       <div
-        className="w-full max-w-[760px] rounded-[18px] border border-line bg-[#151c24] p-[18px] shadow-dialog"
+        className="w-full max-w-[760px] rounded-[18px] border border-line bg-white p-[18px] shadow-dialog"
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between">
@@ -78,7 +78,7 @@ export default function TemplatesDialog({
         </div>
 
         {unsaved && (
-          <p className="mt-3 rounded-[10px] border border-[#6d3232] bg-[#3b1d1d] px-3 py-2 text-[13px] text-[#ffb8b8]">
+          <p className="mt-3 rounded-[10px] border bg-[#FF3B30] text-white px-3 py-2 text-[13px] text-[#D70015]">
             Templates can&apos;t be saved yet: the database is missing the state_templates table (migration
             0015_rooms_templates.sql). Edits here won&apos;t be kept.
           </p>
@@ -198,14 +198,14 @@ export default function TemplatesDialog({
           <span className="flex-1" />
           {step < STEPS.length - 1 ? (
             <button
-              className="rounded-[10px] border border-warn bg-accent px-[11px] py-2 font-bold text-[#17130c]"
+              className="rounded-[10px] border bg-accent px-[11px] py-2 font-semibold text-white"
               onClick={() => setStep((s) => s + 1)}
             >
               Next: {STEPS[step + 1]} →
             </button>
           ) : (
             <button
-              className="rounded-[10px] border border-warn bg-accent px-[11px] py-2 font-bold text-[#17130c]"
+              className="rounded-[10px] border bg-accent px-[11px] py-2 font-semibold text-white"
               onClick={onClose}
             >
               Finish

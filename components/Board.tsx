@@ -3,43 +3,32 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { RealtimeChannel } from "@supabase/supabase-js";
-import { BoardAuth, BoardData, COLUMNS, JOB_STATES, Job, Priority, StateTemplate, Status, Subtask } from "@/lib/types";
+import { BoardAuth, BoardData, BlockerCategory, Job, Priority, StateTemplate, Status, Subtask } from "@/lib/types";
 import { advanceJob, autoArchive, newRoom } from "@/lib/rooms";
+import { applyJobStatus, applySubtaskStatus, openBlocker } from "@/lib/blockers";
+import { missingParts, syncMaterials } from "@/lib/materials";
+import { stalledRooms } from "@/lib/aging";
 import ArchivePage from "./ArchivePage";
 import { cloneDefaults, loadData, normalizeJobs, saveData } from "@/lib/storage";
 import { getSupabaseBrowser } from "@/lib/supabaseBrowser";
 import ApprovalsDialog from "./ApprovalsDialog";
+import BlockerDialog from "./BlockerDialog";
+import BoardsView from "./BoardsView";
+import BottlenecksView from "./BottlenecksView";
 import ClientsDialog from "./ClientsDialog";
 import EmployeesDialog from "./EmployeesDialog";
-import JobCard, { STATE_COLORS, deriveJobStates } from "./JobCard";
-import SubtaskCard, { SUBTASK_DRAG_PREFIX } from "./SubtaskCard";
-import SubtaskDialog from "./SubtaskDialog";
+import InspectorSheet from "./InspectorSheet";
+import JobFolder from "./JobFolder";
+import MaterialsFlowView from "./MaterialsFlowView";
+import SegmentedControl from "./SegmentedControl";
+import ShopTvBoard from "./ShopTvBoard";
+import StationView from "./StationView";
 import TemplatesDialog from "./TemplatesDialog";
+import TimelineView from "./TimelineView";
+import TodayView from "./TodayView";
+import TodosView from "./TodosView";
+import TravelerView from "./TravelerView";
 import JobDialog from "./JobDialog";
-import JobPage from "./JobPage";
-
-function Clock() {
-  const [now, setNow] = useState<Date | null>(null);
-
-  useEffect(() => {
-    setNow(new Date());
-    const timer = setInterval(() => setNow(new Date()), 1000);
-    return () => clearInterval(timer);
-  }, []);
-
-  return (
-    <div className="min-w-[128px] rounded-[10px] border border-line bg-panel px-2.5 py-[7px] text-right">
-      <div className="text-[16px] font-extrabold tracking-[.03em] tabular-nums">
-        {now ? now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" }) : "--:-- --"}
-      </div>
-      <div className="mt-0.5 text-[10px] text-muted">
-        {now
-          ? now.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric", year: "numeric" })
-          : "---"}
-      </div>
-    </div>
-  );
-}
 
 function newJob(employees: string[], templates: StateTemplate[], priority: Priority = "Medium"): Job {
   const main = newRoom("Main", templates);
@@ -70,10 +59,14 @@ export default function Board({
   auth,
   jobId,
   view,
+  station,
+  traveler,
 }: {
   auth: BoardAuth | null;
   jobId?: string;
   view?: "archive";
+  station?: { jobId: string; roomId: string };
+  traveler?: { jobId: string; roomId: string };
 }) {
   const router = useRouter();
   const [data, setData] = useState<BoardData | null>(null);
@@ -97,6 +90,14 @@ export default function Board({
   const [adminBoard, setAdminBoard] = useState(true);
   const [editing, setEditing] = useState<{ job: Job; isNew: boolean } | null>(null);
   const [editingSubtask, setEditingSubtask] = useState<{ jobId: string; subtaskId: string } | null>(null);
+  const [shopTv, setShopTv] = useState(false);
+  const [pendingBlock, setPendingBlock] = useState<{ jobId: string; subtaskId: string } | null>(null);
+  const [primaryView, setPrimaryView] = useState<"today" | "boards" | "timeline" | "todos" | "materials" | "bottlenecks" | "archive">(
+    view === "archive" ? "archive" : "today"
+  );
+  const [summaryFilter, setSummaryFilter] = useState<"all" | "blocked" | "aging" | "missing">("all");
+  const [inspector, setInspector] = useState<{ jobId: string; roomId?: string } | null>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
 
   // What the UI treats as admin: a real admin can flip viewAsTeam on to
   // preview exactly what non-admins see.
@@ -252,6 +253,23 @@ export default function Board({
     return () => clearInterval(timer);
   }, []);
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const typing = target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT");
+      if ((e.key === "k" && (e.metaKey || e.ctrlKey)) || (e.key === "/" && !typing)) {
+        e.preventDefault();
+        searchRef.current?.focus();
+      }
+      if (e.key === "Escape") {
+        setInspector(null);
+        setMenuOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   if (!data) return null;
 
   function update(next: BoardData) {
@@ -291,7 +309,11 @@ export default function Board({
   // whose last room just finished moves to the archive.
   function commit(job: Job): Job {
     const previous = data?.jobs.find((j) => j.id === job.id);
-    return autoArchive(previous, advanceJob(job, data?.templates ?? []));
+    let next = syncMaterials(job);
+    const who = auth?.email || "Shop";
+    if (next.status === "Blocked" && !next.blocker) next = applyJobStatus(next, "Blocked", openBlocker("Other"), who);
+    if (previous?.status === "Blocked" && next.status !== "Blocked") next = applyJobStatus(next, next.status, undefined, who);
+    return autoArchive(previous, advanceJob(next, data?.templates ?? [], who));
   }
 
   function setArchived(id: string, archived: boolean) {
@@ -335,7 +357,19 @@ export default function Board({
     const job = data?.jobs.find((j) => j.id === jobId);
     const sub = job?.subtasks.find((s) => s.id === subtaskId);
     if (!sub) return;
-    patchSubtask(jobId, subtaskId, { ...sub, status, done: status === "Complete" });
+    if (status === "Blocked") {
+      setPendingBlock({ jobId, subtaskId });
+      return;
+    }
+    patchSubtask(jobId, subtaskId, applySubtaskStatus(sub, status, undefined, auth?.email || "Shop"));
+  }
+
+  function confirmBlock(category: BlockerCategory, note: string) {
+    if (!pendingBlock) return;
+    const job = data?.jobs.find((j) => j.id === pendingBlock.jobId);
+    const sub = job?.subtasks.find((s) => s.id === pendingBlock.subtaskId);
+    if (sub) patchSubtask(pendingBlock.jobId, pendingBlock.subtaskId, applySubtaskStatus(sub, "Blocked", openBlocker(category, note)));
+    setPendingBlock(null);
   }
 
   function subtaskStatus(s: Subtask): Status {
@@ -491,191 +525,220 @@ export default function Board({
     }
   }
 
-  // Archived jobs live on the archive page, not on the board.
   const activeJobs = data.jobs.filter((j) => !j.archived);
   const archivedJobs = data.jobs.filter((j) => j.archived);
-  const jobNames = [...activeJobs.map((j) => j.name)].sort();
+  const roomCount = activeJobs.reduce((n, j) => n + j.rooms.length, 0);
+  const blockedCount = activeJobs.filter(
+    (j) =>
+      (j.blocker && !j.blocker.resolvedAt) ||
+      j.rooms.some((r) => r.blocker && !r.blocker.resolvedAt) ||
+      j.subtasks.some((s) => (s.status ?? "") === "Blocked")
+  ).length;
+  const agingCount = stalledRooms(activeJobs).length;
+  const missingCount = missingParts(activeJobs).length;
+  const canEdit = showAdminUi || !auth;
+  const home = jobId === undefined && !station && !traveler;
+  const showingArchive = home && (view === "archive" || primaryView === "archive");
+
+  const queueJobs = activeJobs.filter(matches).filter((j) => {
+    if (summaryFilter === "blocked") {
+      return (
+        (j.blocker && !j.blocker.resolvedAt) ||
+        j.rooms.some((r) => r.blocker && !r.blocker.resolvedAt) ||
+        j.subtasks.some((s) => (s.status ?? "") === "Blocked")
+      );
+    }
+    if (summaryFilter === "aging") return j.rooms.some((r) => stalledRooms([j]).length > 0);
+    if (summaryFilter === "missing") return missingParts([j]).length > 0;
+    return true;
+  });
+
+  const inspectorJob = inspector ? data.jobs.find((j) => j.id === inspector.jobId) : undefined;
+
+  function openArchive() {
+    setPrimaryView("archive");
+    setInspector(null);
+    if (view !== "archive") router.push("/archive");
+  }
+
+  function openPrimary(next: "today" | "boards" | "timeline" | "todos" | "materials" | "bottlenecks" | "archive") {
+    setInspector(null);
+    setShopTv(false);
+    if (next === "archive") {
+      openArchive();
+      return;
+    }
+    setPrimaryView(next);
+    if (view === "archive" || jobId) router.push("/");
+  }
 
   return (
-    // On desktop the board fills exactly one screen: the header and filters
-    // take their natural height and the columns scroll internally.
-    <div className="min-[901px]:flex min-[901px]:h-screen min-[901px]:flex-col">
-      <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-line bg-[rgba(15,20,26,.98)] px-4 py-3">
-        <div>
-          <h1 className="text-[21px] font-bold tracking-[.08em]">OGEE MILLWORK</h1>
-          <p className="mt-1 text-[12px] uppercase tracking-wide text-muted">
-            {dbMode ? "Shared shop board" : "Shop production command board"}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <Clock />
-          <div className="relative">
-            <button
-              className={`flex h-10 w-10 items-center justify-center rounded-full border-2 bg-panel2 text-[15px] font-extrabold ${
-                showAdminUi ? "border-accent text-accent" : "border-line text-ink"
-              }`}
-              aria-label="Account menu"
-              aria-haspopup="menu"
-              aria-expanded={menuOpen}
-              onClick={() => setMenuOpen((v) => !v)}
-            >
-              {(auth?.email?.[0] ?? "?").toUpperCase()}
-            </button>
-            {menuOpen && (
-              <>
-                <div className="fixed inset-0 z-30" onClick={() => setMenuOpen(false)} />
-                <div
-                  role="menu"
-                  className="absolute right-0 top-[46px] z-40 w-[260px] rounded-[14px] border border-line bg-[#151c24] p-2 shadow-dialog"
-                >
-                  <div className="border-b border-line px-2.5 pb-2.5 pt-1.5">
-                    <div className="truncate text-[13px] font-bold">{auth ? auth.email : "Local preview"}</div>
-                    <div
-                      className={`mt-0.5 text-[10px] font-extrabold uppercase tracking-[.08em] ${
-                        auth ? (showAdminUi ? "text-accent" : "text-muted") : "text-muted"
-                      }`}
-                    >
-                      {auth ? (showAdminUi ? "Admin" : "Team member") : "Not signed in"}
-                    </div>
-                  </div>
-                  {(showAdminUi || !auth) && (
-                    <button
-                      className="mt-1 w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-bold text-accent hover:bg-panel2"
-                      role="menuitem"
-                      onClick={() => {
-                        setEditing({ job: newJob(data.employees, data.templates), isNew: true });
-                        setMenuOpen(false);
-                      }}
-                    >
-                      + Add Job
-                    </button>
-                  )}
-                  {(showAdminUi || !auth) && (
-                    <button
-                      className="mt-1 w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-bold hover:bg-panel2"
-                      role="menuitem"
-                      onClick={() => {
-                        setShowTemplates(true);
-                        setMenuOpen(false);
-                      }}
-                    >
-                      Task templates
-                    </button>
-                  )}
-                  <button
-                    className="mt-1 flex w-full items-center justify-between rounded-[10px] px-2.5 py-2 text-left text-[14px] font-bold hover:bg-panel2"
-                    role="menuitem"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      router.push("/archive");
-                    }}
-                  >
-                    Archive
-                    <span className="text-[12px] font-normal text-muted">{archivedJobs.length}</span>
-                  </button>
-                  <button
-                    className="mt-1 w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-bold hover:bg-panel2"
-                    role="menuitem"
-                    onClick={() => {
-                      setShowEmployees(true);
-                      setMenuOpen(false);
-                    }}
-                  >
-                    Employees
-                  </button>
-                  <button
-                    className="mt-1 w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-bold hover:bg-panel2"
-                    role="menuitem"
-                    onClick={() => {
-                      setShowClients(true);
-                      setMenuOpen(false);
-                    }}
-                  >
-                    Clients
-                  </button>
-                  {showAdminUi && auth && (
-                    <button
-                      className="mt-1 w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-bold hover:bg-panel2"
-                      role="menuitem"
-                      onClick={() => {
-                        setShowApprovals(true);
-                        setMenuOpen(false);
-                      }}
-                    >
-                      Approvals
-                    </button>
-                  )}
-                  {showAdminUi && (
-                    <button
-                      className="flex w-full items-center justify-between rounded-[10px] px-2.5 py-2 text-left text-[14px] font-bold hover:bg-panel2"
-                      role="menuitemcheckbox"
-                      aria-checked={adminBoard}
-                      onClick={() => {
-                        setAdminBoard((v) => !v);
-                        setExpandedColumn(null);
-                      }}
-                    >
-                      Admin mode
-                      <span
-                        className={`relative h-5 w-9 shrink-0 rounded-full border transition-colors ${
-                          adminBoard ? "border-warn bg-accent" : "border-line bg-panel"
-                        }`}
-                      >
-                        <span
-                          className={`absolute top-[2px] h-[14px] w-[14px] rounded-full transition-all ${
-                            adminBoard ? "left-[18px] bg-[#17130c]" : "left-[2px] bg-muted"
-                          }`}
-                        />
-                      </span>
-                    </button>
-                  )}
-                  {auth?.isAdmin && (
-                    <button
-                      className="flex w-full items-center justify-between rounded-[10px] px-2.5 py-2 text-left text-[14px] font-bold hover:bg-panel2"
-                      role="menuitemcheckbox"
-                      aria-checked={viewAsTeam}
-                      onClick={() => setViewAsTeam((v) => !v)}
-                    >
-                      View as team member
-                      <span
-                        className={`relative h-5 w-9 shrink-0 rounded-full border transition-colors ${
-                          viewAsTeam ? "border-warn bg-accent" : "border-line bg-panel"
-                        }`}
-                      >
-                        <span
-                          className={`absolute top-[2px] h-[14px] w-[14px] rounded-full transition-all ${
-                            viewAsTeam ? "left-[18px] bg-[#17130c]" : "left-[2px] bg-muted"
-                          }`}
-                        />
-                      </span>
-                    </button>
-                  )}
-                  {auth && (
-                    <button
-                      className="mt-1 w-full rounded-[10px] border-t border-line px-2.5 pb-2 pt-2.5 text-left text-[14px] font-bold text-[#ffb8b8] hover:bg-panel2"
-                      role="menuitem"
-                      onClick={auth.signOut}
-                    >
-                      Sign out
-                    </button>
-                  )}
-                </div>
-              </>
+    <div className={`min-h-screen bg-canvas md:pb-0 ${home && !station && !traveler ? "pb-[calc(64px+env(safe-area-inset-bottom))]" : ""}`}>
+      <header className="apple-toolbar sticky top-0 z-20 border-b border-black/[0.06]">
+        <div className="mx-auto flex max-w-[1180px] flex-wrap items-center gap-3 px-4 py-3 sm:px-6">
+          <div className="min-w-0">
+            <div className="text-[17px] font-semibold tracking-[-0.022em]">Ogee Millwork</div>
+            <div className="text-[12px] text-muted">{dbMode ? "Shared shop queue" : "Local preview"}</div>
+          </div>
+          {home && !station && !traveler && (
+            <div className="order-3 hidden w-full overflow-x-auto md:order-none md:flex md:w-auto md:flex-1 md:justify-center">
+              <SegmentedControl
+                value={showingArchive ? "archive" : primaryView}
+                onChange={openPrimary}
+                options={[
+                  { id: "today", label: "Today" },
+                  { id: "boards", label: "Boards" },
+                  { id: "timeline", label: "Timeline" },
+                  { id: "todos", label: "To-Dos" },
+                  { id: "materials", label: "Materials" },
+                  { id: "bottlenecks", label: "Bottlenecks" },
+                ]}
+              />
+            </div>
+          )}
+          <div className="ml-auto flex items-center gap-2">
+            {home && (
+              <input
+                ref={searchRef}
+                type="search"
+                className="apple-focus hidden w-[220px] rounded-full border-0 bg-white/80 px-3 py-2 text-[13px] shadow-card ring-1 ring-black/[0.06] md:block"
+                placeholder="Search  ⌘K"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+              />
             )}
+            <button
+              type="button"
+              className="hidden rounded-full bg-white px-3 py-2 text-[13px] font-semibold ring-1 ring-black/[0.06] sm:inline"
+              onClick={() => setShowEmployees(true)}
+            >
+              Employees
+            </button>
+            <button
+              type="button"
+              className="hidden rounded-full bg-white px-3 py-2 text-[13px] font-semibold ring-1 ring-black/[0.06] sm:inline"
+              onClick={() => setShowClients(true)}
+            >
+              Clients
+            </button>
+            <button
+              type="button"
+              className="hidden rounded-full bg-white px-3 py-2 text-[13px] font-semibold ring-1 ring-black/[0.06] sm:inline"
+              onClick={() => openArchive()}
+            >
+              Archive
+            </button>
+            {canEdit && home && (
+              <button
+                type="button"
+                className="rounded-full bg-accent px-3.5 py-2 text-[13px] font-semibold text-white apple-ease hover:bg-[#0077ED]"
+                onClick={() => setEditing({ job: newJob(data.employees, data.templates), isNew: true })}
+              >
+                + New Job
+              </button>
+            )}
+            <div className="relative">
+              <button
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-[13px] font-semibold shadow-card ring-1 ring-black/[0.06]"
+                aria-label="Account menu"
+                onClick={() => setMenuOpen((v) => !v)}
+              >
+                {(auth?.email?.[0] ?? "O").toUpperCase()}
+              </button>
+              {menuOpen && (
+                <>
+                  <div className="fixed inset-0 z-30" onClick={() => setMenuOpen(false)} />
+                  <div className="absolute right-0 top-[44px] z-40 w-[240px] rounded-[16px] bg-white p-2 shadow-dialog ring-1 ring-black/[0.06]">
+                    <div className="border-b border-black/[0.06] px-2.5 pb-2 pt-1">
+                      <div className="truncate text-[13px] font-semibold">{auth ? auth.email : "Local preview"}</div>
+                      <div className="text-[11px] text-muted">{auth ? (showAdminUi ? "Admin" : "Team member") : "Not signed in"}</div>
+                    </div>
+                    {canEdit && (
+                      <button className="mt-1 w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => { setShowTemplates(true); setMenuOpen(false); }}>
+                        Task templates
+                      </button>
+                    )}
+                    <button className="w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => { setShowEmployees(true); setMenuOpen(false); }}>
+                      Employees
+                    </button>
+                    <button className="w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => { setShowClients(true); setMenuOpen(false); }}>
+                      Clients
+                    </button>
+                    {showAdminUi && auth && (
+                      <button className="w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => { setShowApprovals(true); setMenuOpen(false); }}>
+                        Approvals
+                      </button>
+                    )}
+                    <button className="w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => { openPrimary("materials"); setMenuOpen(false); }}>
+                      Materials
+                    </button>
+                    <button className="w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => { openPrimary("bottlenecks"); setMenuOpen(false); }}>
+                      Bottlenecks
+                    </button>
+                    <button className="w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => { openArchive(); setMenuOpen(false); }}>
+                      Archive
+                    </button>
+                    <button className="w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => { setShopTv((v) => !v); setMenuOpen(false); setPrimaryView("today"); }}>
+                      {shopTv ? "Today" : "Shop TV"}
+                    </button>
+                    {showAdminUi && (
+                      <button className="flex w-full items-center justify-between rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => setAdminBoard((v) => !v)}>
+                        Admin mode
+                        <span className="text-[12px] text-muted">{adminBoard ? "On" : "Off"}</span>
+                      </button>
+                    )}
+                    {auth?.isAdmin && (
+                      <button className="flex w-full items-center justify-between rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => setViewAsTeam((v) => !v)}>
+                        View as team
+                        <span className="text-[12px] text-muted">{viewAsTeam ? "On" : "Off"}</span>
+                      </button>
+                    )}
+                    {auth && (
+                      <button className="mt-1 w-full rounded-[10px] border-t border-black/[0.06] px-2.5 py-2 text-left text-[14px] font-medium text-[#D70015]" onClick={auth.signOut}>
+                        Sign out
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
           </div>
         </div>
+        {home && (
+          <div className="px-4 pb-3 md:hidden">
+            <input
+              type="search"
+              className="apple-focus w-full rounded-full border-0 bg-white px-3 py-2.5 text-[16px] shadow-card ring-1 ring-black/[0.06]"
+              placeholder="Search jobs"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+        )}
       </header>
 
-      {jobId !== undefined && (
-        <JobPage
+      {station && (
+        <StationView
+          job={data.jobs.find((j) => j.id === station.jobId)}
+          roomId={station.roomId}
+          templates={data.templates}
+          canEdit={true}
+          changedBy={auth?.email || "Shop"}
+          onSave={(job) => saveJob(job, false)}
+        />
+      )}
+
+      {traveler && !station && (
+        <TravelerView job={data.jobs.find((j) => j.id === traveler.jobId)} roomId={traveler.roomId} />
+      )}
+
+      {jobId !== undefined && !station && !traveler && (
+        <JobFolder
           job={data.jobs.find((j) => j.id === jobId)}
-          canEdit={showAdminUi || !auth}
-          clients={data.clients}
-          employees={data.employees}
-          priorities={data.priorities}
-          statuses={data.statuses}
+          canEdit={canEdit}
           templates={data.templates}
           onSave={(job) => saveJob(job, false)}
+          onEdit={(job) => setEditing({ job, isNew: false })}
           onDelete={() => {
             if (deleteJob(jobId)) router.push("/");
           }}
@@ -683,205 +746,91 @@ export default function Board({
         />
       )}
 
-      {view === "archive" && jobId === undefined && (
-        <ArchivePage
-          jobs={archivedJobs}
-          canEdit={showAdminUi || !auth}
-          onRestore={(id) => setArchived(id, false)}
+      {home && !showingArchive && !shopTv && primaryView === "today" && (
+        <TodayView
+          jobs={activeJobs.filter(matches)}
+          employees={data.employees}
+          onOpenRoom={(id, roomId) => setInspector({ jobId: id, roomId })}
+          onOpenJob={(id) => router.push(`/job/${encodeURIComponent(id)}`)}
         />
       )}
 
-      {jobId === undefined && view !== "archive" && (
-        <>
-
-      <section className="grid grid-cols-2 gap-2.5 p-[14px_18px] pb-0 min-[901px]:grid-cols-[minmax(220px,1.8fr)_repeat(2,minmax(140px,1fr))]">
-          <input
-            type="search"
-            className="w-full rounded-[10px] border border-line bg-panel px-2.5 py-[9px] text-ink"
-            placeholder="Search jobs, clients, notes…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-          <select
-            className="w-full rounded-[10px] border border-line bg-panel px-2.5 py-[9px] text-ink"
-            value={priorityFilter}
-            onChange={(e) => setPriorityFilter(e.target.value)}
-          >
-            <option value="">All priorities</option>
-            {data.priorities.map((p) => (
-              <option key={p}>{p}</option>
-            ))}
-          </select>
-          <select
-            className="w-full rounded-[10px] border border-line bg-panel px-2.5 py-[9px] text-ink"
-            value={jobFilter}
-            onChange={(e) => setJobFilter(e.target.value)}
-          >
-            <option value="">All jobs</option>
-            {jobNames.map((n) => (
-              <option key={n}>{n}</option>
-            ))}
-          </select>
-      </section>
-
-      <section className="flex flex-wrap gap-2.5 px-[18px] pt-[14px]">
-          <button
-            className={`rounded-xl border px-[18px] py-[10px] text-[1.05rem] font-bold ${
-              employeeFilter === ""
-                ? "border-warn bg-accent text-[#17130c]"
-                : "border-line bg-panel2 text-ink"
-            }`}
-            onClick={() => setEmployeeFilter("")}
-          >
-            Everyone
-          </button>
-          {/* "user" is the shared break-room TV account, not a person — keep it out of the whose-tasks buttons */}
-          {data.employees.filter((emp) => emp.toLowerCase() !== "user").map((emp) => (
-            <button
-              key={emp}
-              className={`rounded-xl border px-[18px] py-[10px] text-[1.05rem] font-bold ${
-                employeeFilter === emp
-                  ? "border-warn bg-accent text-[#17130c]"
-                  : "border-line bg-panel2 text-ink"
-              }`}
-              onClick={() => setEmployeeFilter((v) => (v === emp ? "" : emp))}
-            >
-              {emp}
-            </button>
-          ))}
-        </section>
-
-      <section
-        aria-label="Job state color key"
-        className="mx-[18px] mt-[14px] flex flex-wrap items-center gap-x-3.5 gap-y-2 rounded-xl border border-line bg-panel px-3.5 py-2.5"
-      >
-        <span className="text-[11px] font-extrabold uppercase tracking-[.08em] text-muted">States</span>
-        {JOB_STATES.map((s) => (
-          <span key={s} className="flex items-center gap-1.5 text-[12px] font-bold text-[#dce3ea]">
-            <span className="h-2.5 w-2.5 rounded-full" style={{ background: STATE_COLORS[s] }} />
-            {s}
-          </span>
-        ))}
-      </section>
-
-      {!isAdminBoard && activeJobs.every((j) => j.subtasks.length === 0) && (
-        <p className="px-[18px] pt-[14px] text-[13px] text-muted">
-          No subtasks yet — the work board shows each job&apos;s subtasks as cards.{" "}
-          {showAdminUi || !auth
-            ? "Switch to Admin mode, open a job, and add subtasks on its Subtasks tab."
-            : "An admin adds subtasks to jobs, and they show up here."}
-        </p>
+      {home && !showingArchive && !shopTv && primaryView === "boards" && (
+        <BoardsView
+          jobs={activeJobs.filter(matches)}
+          onOpenRoom={(id, roomId) => setInspector({ jobId: id, roomId })}
+          onOpenJob={(id) => router.push(`/job/${encodeURIComponent(id)}`)}
+        />
       )}
 
-      <main
-        className={`grid gap-3.5 px-[18px] pb-[18px] pt-[14px] min-[901px]:min-h-0 min-[901px]:flex-1 ${
-          expandedColumn
-            ? "grid-cols-1"
-            : isAdminBoard
-              ? "grid-cols-[repeat(2,minmax(260px,1fr))] min-[901px]:grid-cols-[repeat(4,minmax(0,1fr))]"
-              : "grid-cols-[repeat(2,minmax(260px,1fr))] min-[901px]:grid-cols-[repeat(4,minmax(0,1fr))] min-[901px]:grid-rows-[minmax(0,1fr)_auto]"
-        }`}
-      >
-        {((expandedColumn ? [expandedColumn] : isAdminBoard ? data.priorities : COLUMNS) as string[]).map((column) => {
-          const priorityRank = (j: Job) => {
-            const i = data.priorities.indexOf(j.priority);
-            return i === -1 ? data.priorities.length : i;
-          };
-          const stateRank = (j: Job) => {
-            const i = JOB_STATES.indexOf(deriveJobStates(j)[0]);
-            return i === -1 ? JOB_STATES.length : i;
-          };
-          // Admin mode: jobs by priority. Work mode: every job's subtasks,
-          // as their own cards, by subtask workflow status.
-          const jobs = isAdminBoard
-            ? activeJobs
-                .filter((j) => j.priority === column && matches(j))
-                .sort((a, b) => stateRank(a) - stateRank(b))
-            : [];
-          const work = isAdminBoard
-            ? []
-            : activeJobs
-                .flatMap((j) => j.subtasks.map((s) => ({ job: j, subtask: s })))
-                .filter(({ job, subtask }) => subtaskStatus(subtask) === column && matchesSubtask(job, subtask))
-                .sort(
-                  (a, b) =>
-                    priorityRank(a.job) - priorityRank(b.job) ||
-                    (a.subtask.due || "9999").localeCompare(b.subtask.due || "9999")
-                );
-          const count = isAdminBoard ? jobs.length : work.length;
-          // Blocked runs as a full-width strip under the other columns.
-          const isStrip = !isAdminBoard && !expandedColumn && column === "Blocked";
-          return (
-            <section
-              key={column}
-              className={`flex min-h-0 flex-col overflow-hidden rounded-2xl border border-line bg-panel ${
-                isStrip ? "col-span-2 min-[901px]:col-span-4" : ""
-              }`}
-              onDragOver={(e) => e.preventDefault()}
-              onDrop={(e) => {
-                e.preventDefault();
-                const payload = e.dataTransfer.getData("text/plain");
-                if (!payload) return;
-                if (payload.startsWith(SUBTASK_DRAG_PREFIX)) {
-                  if (isAdminBoard) return;
-                  const [jobId, subtaskId] = payload.slice(SUBTASK_DRAG_PREFIX.length).split("\n");
-                  moveSubtask(jobId, subtaskId, column as Status);
-                } else if (isAdminBoard) {
-                  moveJob(payload, { priority: column as Priority });
-                }
-              }}
-            >
-              <h2
-                className="flex cursor-pointer items-center justify-between border-b border-line bg-panel2 px-3.5 py-3 text-[14px] font-bold uppercase tracking-[.08em]"
-                onClick={() => setExpandedColumn((c) => (c === column ? null : column))}
-              >
-                {column}
-                <span className="min-w-[24px] text-center text-[12px] font-normal text-muted">
-                  {expandedColumn === column ? `${count} · show all columns` : count}
-                </span>
-              </h2>
-              <div
-                className={
-                  expandedColumn || isStrip
-                    ? `grid flex-1 items-start gap-x-2.5 overflow-y-auto p-2.5 grid-cols-[repeat(auto-fill,minmax(280px,1fr))] ${
-                        isStrip ? "min-h-[64px] max-h-[26vh]" : "min-h-0"
-                      }`
-                    : "min-h-[120px] flex-1 overflow-y-auto p-2.5 min-[901px]:min-h-0"
-                }
-              >
-                {isAdminBoard
-                  ? jobs.map((j) => (
-                      <JobCard
-                        key={j.id}
-                        job={j}
-                        colorBy="state"
-                        selectedEmployee={employeeFilter}
-                        onOpen={() => router.push(`/job/${encodeURIComponent(j.id)}`)}
-                      />
-                    ))
-                  : work.map(({ job, subtask }) => (
-                      <SubtaskCard
-                        key={`${job.id}-${subtask.id}`}
-                        job={job}
-                        subtask={subtask}
-                        onOpen={() => setEditingSubtask({ jobId: job.id, subtaskId: subtask.id })}
-                      />
-                    ))}
-                {isAdminBoard && (
-                  <button
-                    className="w-full rounded-xl border border-dashed border-[#3d4b5a] py-2.5 text-[15px] font-bold text-muted hover:border-accent hover:text-accent"
-                    aria-label={`Add ${column} priority job`}
-                    onClick={() => setEditing({ job: newJob(data.employees, data.templates, column as Priority), isNew: true })}
-                  >
-                    +
-                  </button>
-                )}
-              </div>
-            </section>
-          );
-        })}
-      </main>
-        </>
+      {home && !showingArchive && !shopTv && primaryView === "timeline" && (
+        <TimelineView
+          jobs={activeJobs.filter(matches)}
+          employees={data.employees}
+          onOpenJob={(id) => router.push(`/job/${encodeURIComponent(id)}`)}
+        />
+      )}
+
+      {home && !showingArchive && !shopTv && primaryView === "todos" && (
+        <TodosView
+          jobs={activeJobs.filter(matches)}
+          employees={data.employees}
+          canEdit={canEdit}
+          onSaveJob={(job) => saveJob(job, false)}
+          onOpenRoom={(id, roomId) => setInspector({ jobId: id, roomId })}
+        />
+      )}
+
+      {home && !showingArchive && !shopTv && primaryView === "materials" && (
+        <MaterialsFlowView
+          jobs={activeJobs.filter(matches)}
+          canEdit={canEdit}
+          onSaveJob={(job) => saveJob(job, false)}
+          onOpenRoom={(id, roomId) => setInspector({ jobId: id, roomId })}
+        />
+      )}
+
+      {home && shopTv && !showingArchive && (
+        <ShopTvBoard
+          jobs={activeJobs.filter(matches)}
+          onOpenStation={(id, roomId) => router.push(`/station/${encodeURIComponent(id)}/${encodeURIComponent(roomId)}`)}
+        />
+      )}
+
+      {home && !shopTv && !showingArchive && primaryView === "bottlenecks" && (
+        <BottlenecksView jobs={activeJobs.filter(matches)} onOpenRoom={(id, roomId) => setInspector({ jobId: id, roomId })} />
+      )}
+
+      {showingArchive && !station && !traveler && jobId === undefined && (
+        <ArchivePage jobs={archivedJobs} canEdit={canEdit} onRestore={(id) => setArchived(id, false)} />
+      )}
+
+      {inspectorJob && (
+        <InspectorSheet
+          job={inspectorJob}
+          roomId={inspector?.roomId}
+          templates={data.templates}
+          canEdit={canEdit}
+          changedBy={auth?.email || "Shop"}
+          onSave={(job) => saveJob(job, false)}
+          onOpenJobPage={() => {
+            setInspector(null);
+            router.push(`/job/${encodeURIComponent(inspectorJob.id)}`);
+          }}
+          onEdit={(job) => {
+            setInspector(null);
+            setEditing({ job, isNew: false });
+          }}
+          onClose={() => setInspector(null)}
+        />
+      )}
+
+      {pendingBlock && (
+        <BlockerDialog
+          title="This task will be marked blocked"
+          onConfirm={confirmBlock}
+          onClose={() => setPendingBlock(null)}
+        />
       )}
 
       {showApprovals && auth && <ApprovalsDialog selfId={auth.userId} onClose={() => setShowApprovals(false)} />}
@@ -918,7 +867,7 @@ export default function Board({
         <JobDialog
           job={editing.job}
           isNew={editing.isNew}
-          canEdit={showAdminUi || !auth}
+          canEdit={canEdit}
           clients={data.clients}
           employees={data.employees}
           priorities={data.priorities}
@@ -930,34 +879,42 @@ export default function Board({
         />
       )}
 
-      {editingSubtask &&
-        (() => {
-          const job = data.jobs.find((j) => j.id === editingSubtask.jobId);
-          const subtask = job?.subtasks.find((s) => s.id === editingSubtask.subtaskId);
-          if (!job || !subtask) return null;
-          return (
-            <SubtaskDialog
-              job={job}
-              subtask={subtask}
-              employees={data.employees}
-              statuses={data.statuses}
-              onSave={(next) => {
-                patchSubtask(job.id, subtask.id, next);
-                setEditingSubtask(null);
-              }}
-              onDelete={() => {
-                if (!confirm("Delete this subtask?")) return;
-                patchSubtask(job.id, subtask.id, null);
-                setEditingSubtask(null);
-              }}
-              onOpenJob={() => {
-                setEditingSubtask(null);
-                setEditing({ job, isNew: false });
-              }}
-              onClose={() => setEditingSubtask(null)}
-            />
-          );
-        })()}
+      {home && !station && !traveler && (
+        <nav className="mobile-tabbar fixed inset-x-0 bottom-0 z-30 border-t border-black/[0.06] bg-white/90 backdrop-blur-xl md:hidden">
+          <div className="grid grid-cols-5">
+            {(
+              [
+                ["today", "Today"],
+                ["boards", "Board"],
+                ["todos", "To-Dos"],
+                ["timeline", "Timeline"],
+                ["more", "More"],
+              ] as const
+            ).map(([id, label]) => {
+              const active = id === "more" ? menuOpen || primaryView === "materials" || primaryView === "bottlenecks" || showingArchive : primaryView === id && !showingArchive;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  className={`flex min-h-[52px] flex-col items-center justify-center text-[11px] font-semibold ${
+                    active ? "text-accent" : "text-muted"
+                  }`}
+                  onClick={() => {
+                    if (id === "more") {
+                      setMenuOpen((v) => !v);
+                      return;
+                    }
+                    setMenuOpen(false);
+                    openPrimary(id);
+                  }}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        </nav>
+      )}
     </div>
   );
 }

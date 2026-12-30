@@ -34,8 +34,8 @@ export default function ApprovalsDialog({ selfId, onClose }: { selfId: string; o
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/70 p-4" onMouseDown={onClose}>
-      <div className="w-full max-w-[560px] rounded-[18px] border border-line bg-[#151c24] p-[18px] shadow-dialog" onMouseDown={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/25 p-4" onMouseDown={onClose}>
+      <div className="w-full max-w-[560px] rounded-[18px] border border-line bg-white p-[18px] shadow-dialog" onMouseDown={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between">
           <div>
             <h2 className="text-2xl font-bold">Approvals</h2>
@@ -60,21 +60,21 @@ export default function ApprovalsDialog({ selfId, onClose }: { selfId: string; o
                 </div>
               </div>
               <div className="flex items-center gap-1.5">
-                {p.is_admin && <span className="rounded-full border border-[#427193] px-[7px] py-[3px] text-[11px] font-bold text-[#8ec8ef]">Admin</span>}
+                {p.is_admin && <span className="rounded-full border border-[#427193] px-[7px] py-[3px] text-[11px] font-bold text-accent">Admin</span>}
                 <span className={`rounded-full border px-[7px] py-[3px] text-[11px] font-bold ${p.approved ? "border-[#408254] text-[#8ee4a6]" : "border-[#8d6c31] text-[#ebc66f]"}`}>
                   {p.approved ? "Approved" : "Pending"}
                 </span>
                 {p.id !== selfId &&
                   (p.approved ? (
                     <button
-                      className="rounded-[10px] border border-[#6d3232] bg-[#3b1d1d] px-2 py-[5px] text-xs font-bold text-[#ffb8b8]"
+                      className="rounded-[10px] border bg-[#FF3B30] text-white px-2 py-[5px] text-xs font-bold text-[#D70015]"
                       onClick={() => setApproved(p, false)}
                     >
                       Revoke
                     </button>
                   ) : (
                     <button
-                      className="rounded-[10px] border border-warn bg-accent px-2 py-[5px] text-xs font-bold text-[#17130c]"
+                      className="rounded-[10px] border bg-accent text-white px-2 py-[5px] text-xs font-bold text-white"
                       onClick={() => setApproved(p, true)}
                     >
                       Approve

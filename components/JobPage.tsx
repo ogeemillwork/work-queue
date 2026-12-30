@@ -5,11 +5,13 @@ import { ReactNode, useEffect, useState } from "react";
 import { Job, Priority, StateTemplate, Status } from "@/lib/types";
 import { PRIORITY_COLORS, STATE_COLORS } from "./JobCard";
 import { DetailsSection, LinksSection, RoomsSection, TasksSection, cleanJob } from "./JobSections";
+import PickListSection from "./PickListSection";
+import { syncMaterials } from "@/lib/materials";
 
 function Column({ title, count, children }: { title: string; count?: number; children: ReactNode }) {
   return (
-    <section className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-line bg-panel">
-      <h2 className="flex items-center justify-between border-b border-line bg-panel2 px-3.5 py-3 text-[14px] font-bold uppercase tracking-[.08em]">
+    <section className="flex min-h-0 flex-col overflow-hidden rounded-[16px] bg-white shadow-card ring-1 ring-black/[0.06]">
+      <h2 className="flex items-center justify-between border-b border-black/[0.06] bg-panel2 px-3.5 py-3 text-[13px] font-semibold">
         {title}
         {count !== undefined && <span className="min-w-[24px] text-center text-[12px] font-normal text-muted">{count}</span>}
       </h2>
@@ -68,7 +70,7 @@ export default function JobPage({
     return (
       <div className="p-[18px]">
         <p className="text-[15px]">Job not found.</p>
-        <Link href="/" className="mt-2 inline-block font-bold text-[#8ec8ef] underline">
+        <Link href="/" className="mt-2 inline-block font-bold text-accent underline">
           ← Back to the board
         </Link>
       </div>
@@ -80,7 +82,7 @@ export default function JobPage({
   function save() {
     if (!draft) return;
     // archiving happens outside the draft, so keep the job's current flag
-    const cleaned = { ...cleanJob(draft), archived: job?.archived, archivedAt: job?.archivedAt };
+    const cleaned = { ...syncMaterials(cleanJob(draft)), archived: job?.archived, archivedAt: job?.archivedAt };
     if (!cleaned.name) return;
     onSave(cleaned);
     setBase(cleaned);
@@ -133,7 +135,7 @@ export default function JobPage({
               Discard
             </button>
             <button
-              className="rounded-[10px] border border-warn bg-accent px-[11px] py-1.5 text-[14px] font-bold text-[#17130c]"
+              className="rounded-[10px] border bg-accent text-white px-[11px] py-1.5 text-[14px] font-bold text-white"
               onClick={save}
             >
               Save
@@ -149,7 +151,7 @@ export default function JobPage({
           </span>
           {canEdit && (
             <button
-              className="rounded-[10px] border border-warn bg-accent px-[11px] py-1.5 text-[14px] font-bold text-[#17130c]"
+              className="rounded-[10px] border bg-accent text-white px-[11px] py-1.5 text-[14px] font-bold text-white"
               onClick={() => onArchive(false)}
             >
               Restore to board
@@ -158,11 +160,14 @@ export default function JobPage({
         </div>
       )}
 
-      <main className="grid grid-cols-1 gap-3.5 px-[18px] pb-[18px] pt-[14px] min-[901px]:min-h-0 min-[901px]:flex-1 min-[901px]:grid-cols-4 min-[901px]:grid-rows-[minmax(0,1fr)]">
+      <main className="grid grid-cols-1 gap-3.5 px-[18px] pb-[18px] pt-[14px] min-[901px]:min-h-0 min-[901px]:flex-1 min-[901px]:grid-cols-5 min-[901px]:grid-rows-[minmax(0,1fr)]">
         {/* display:contents keeps the grid while still disabling every control for read-only viewers */}
         <fieldset disabled={!canEdit} className="contents">
           <Column title="Rooms" count={draft.rooms.length}>
             <RoomsSection draft={draft} setDraft={setJob} templates={templates} />
+          </Column>
+          <Column title="Pick list" count={draft.rooms.reduce((n, r) => n + (r.pickList?.length ?? 0), 0)}>
+            <PickListSection draft={draft} setDraft={setJob} />
           </Column>
           <Column title="Tasks" count={draft.subtasks.filter((s) => !s.done).length}>
             <TasksSection draft={draft} setDraft={setJob} employees={employees} />
@@ -190,7 +195,7 @@ export default function JobPage({
                   </button>
                 )}
                 <button
-                  className="rounded-[10px] border border-[#6d3232] bg-[#3b1d1d] px-[11px] py-2 font-bold text-[#ffb8b8]"
+                  className="rounded-[10px] border bg-[#FF3B30] text-white px-[11px] py-2 font-bold text-[#D70015]"
                   onClick={onDelete}
                 >
                   Delete Job

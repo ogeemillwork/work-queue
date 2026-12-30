@@ -1,6 +1,8 @@
 "use client";
 
+import { blockerAgeDays } from "@/lib/blockers";
 import { Job, Subtask } from "@/lib/types";
+import DaysBadge from "./DaysBadge";
 import { PRIORITY_COLORS, STATE_COLORS } from "./JobCard";
 
 // A single subtask on the work board. Dragging carries both ids so the
@@ -17,10 +19,14 @@ export default function SubtaskCard({
   onOpen: () => void;
 }) {
   const room = job.rooms.find((r) => r.id === subtask.roomId);
+  const blocked = (subtask.status ?? (subtask.done ? "Complete" : "Queued")) === "Blocked";
+  const age = blockerAgeDays(subtask.blocker);
   return (
     <article
-      className="mb-2.5 cursor-pointer rounded-xl border border-[#2b3743] border-l-4 bg-card p-3 shadow-card"
-      style={{ borderLeftColor: PRIORITY_COLORS[job.priority] }}
+      className={`mb-2.5 cursor-pointer rounded-xl border border-l-4 bg-card p-3 shadow-card ${
+        blocked ? "border-danger" : "border-[#2b3743]"
+      }`}
+      style={{ borderLeftColor: blocked ? "#d85d5d" : PRIORITY_COLORS[job.priority] }}
       draggable
       onDragStart={(e) => {
         e.dataTransfer.setData("text/plain", `${SUBTASK_DRAG_PREFIX}${job.id}\n${subtask.id}`);
@@ -55,7 +61,17 @@ export default function SubtaskCard({
             Due {subtask.due}
           </span>
         )}
+        {room && <DaysBadge room={room} />}
+        {blocked && subtask.blocker && (
+          <span className="rounded-full border border-danger px-[7px] py-[3px] text-[11px] font-bold text-[#D70015]">
+            {subtask.blocker.category}
+            {age !== null ? ` · ${age}d` : ""}
+          </span>
+        )}
       </div>
+      {blocked && subtask.blocker?.note && (
+        <div className="mt-1.5 text-[12px] text-[#D70015]">{subtask.blocker.note}</div>
+      )}
     </article>
   );
 }

@@ -2,23 +2,27 @@
 
 import { Dispatch, SetStateAction, useState } from "react";
 import { JOB_STATES_ALPHA, Job, JobState, Materials, PIPELINE, Priority, StateTemplate, Status, Subtask } from "@/lib/types";
+import { jobHasPickList } from "@/lib/materials";
 import { newRoom, setRoomState } from "@/lib/rooms";
+import { stationPath, travelerPath } from "@/lib/qr";
+import DaysBadge from "./DaysBadge";
 import { STATE_COLORS } from "./JobCard";
+import Link from "next/link";
 
 // The editable parts of a job, shared by the job page (one per column) and
 // the job dialog (one per tab). Each edits a draft; the caller saves it.
 
 type SetDraft = Dispatch<SetStateAction<Job>>;
 
-export const inputCls = "w-full rounded-[10px] border border-line bg-[#0f151c] px-2.5 py-[9px] text-ink";
+export const inputCls = "apple-focus w-full rounded-[12px] border-0 bg-panel2 px-2.5 py-[9px] text-ink";
 export const dateCls =
-  "w-full rounded-[10px] border border-[#d2d7dd] bg-white px-2.5 py-[9px] text-[#111] [color-scheme:light]";
-export const labelCls = "mb-3 grid gap-[5px] text-[13px] [font-weight:650]";
-const smallCls = "w-full rounded-[8px] border border-line bg-[#0f151c] px-2 py-[6px] text-[13px] text-ink";
+  "apple-focus w-full rounded-[12px] border-0 bg-panel2 px-2.5 py-[9px] text-ink [color-scheme:light]";
+export const labelCls = "mb-3 grid gap-[5px] text-[13px] font-medium";
+const smallCls = "apple-focus w-full rounded-[10px] border-0 bg-white px-2 py-[6px] text-[13px] text-ink ring-1 ring-black/[0.06]";
 const smallDateCls =
-  "w-full rounded-[8px] border border-[#d2d7dd] bg-white px-2 py-[6px] text-[13px] text-[#111] [color-scheme:light]";
-const btnCls = "rounded-[10px] border border-line bg-panel2 px-[11px] py-2 font-bold";
-const xBtnCls = "shrink-0 rounded-[8px] border border-line bg-panel2 px-2 py-[3px] text-xs font-bold";
+  "apple-focus w-full rounded-[10px] border-0 bg-white px-2 py-[6px] text-[13px] text-ink ring-1 ring-black/[0.06] [color-scheme:light]";
+const btnCls = "rounded-[12px] bg-panel2 px-[11px] py-2 font-semibold";
+const xBtnCls = "shrink-0 rounded-[8px] bg-white px-2 py-[3px] text-xs font-semibold text-muted ring-1 ring-black/[0.06]";
 
 /** Trim the free-text fields before saving. */
 export function cleanJob(d: Job): Job {
@@ -114,6 +118,20 @@ export function RoomsSection({
               <span className="text-[12px] text-muted">
                 {current.filter((s) => s.done).length}/{current.length} done
               </span>
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <DaysBadge room={room} />
+              {room.blocker && !room.blocker.resolvedAt && (
+                <span className="rounded-full border border-danger px-[6px] py-[3px] text-[10px] font-extrabold text-[#D70015]">
+                  {room.blocker.category}
+                </span>
+              )}
+              <Link href={stationPath(draft.id, room.id)} className="text-[12px] font-bold text-accent underline">
+                Station
+              </Link>
+              <Link href={travelerPath(draft.id, room.id)} className="text-[12px] font-bold text-accent underline">
+                QR traveler
+              </Link>
             </div>
           </div>
         );
@@ -317,7 +335,7 @@ export function LinksSection({ draft, setDraft }: { draft: Job; setDraft: SetDra
           href={draft.dropbox.trim()}
           target="_blank"
           rel="noreferrer"
-          className="-mt-1.5 mb-3 block truncate text-[13px] font-bold text-[#8ec8ef] underline"
+          className="-mt-1.5 mb-3 block truncate text-[13px] font-bold text-accent underline"
         >
           Open folder ↗
         </a>
@@ -417,12 +435,26 @@ export function DetailsSection({
       </div>
       <label className={labelCls}>
         Material readiness
-        <select className={inputCls} value={draft.materials} onChange={(e) => set("materials", e.target.value as Materials)}>
+        <select
+          className={inputCls}
+          value={draft.materials}
+          disabled={jobHasPickList(draft)}
+          onChange={(e) => set("materials", e.target.value as Materials)}
+        >
           <option value="Ready">Ready</option>
           <option value="Partial">Partial</option>
           <option value="Waiting">Waiting</option>
         </select>
+        {jobHasPickList(draft) && (
+          <span className="text-[12px] font-normal text-muted">Synced from the room pick lists.</span>
+        )}
       </label>
+      {draft.status === "Blocked" && draft.blocker && (
+        <div className="mb-3 rounded-xl border border-[#6d3232] bg-[#2a1818] px-3 py-2 text-[13px]">
+          <div className="font-bold text-[#D70015]">{draft.blocker.category}</div>
+          {draft.blocker.note && <div className="text-muted">{draft.blocker.note}</div>}
+        </div>
+      )}
       <label className={labelCls}>
         Notes
         <textarea className={`${inputCls} resize-y`} rows={5} value={draft.notes} onChange={(e) => set("notes", e.target.value)} />

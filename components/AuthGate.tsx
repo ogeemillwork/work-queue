@@ -7,7 +7,17 @@ import { Profile } from "@/lib/types";
 import Board from "./Board";
 import LoginScreen from "./LoginScreen";
 
-export default function AuthGate({ jobId, view }: { jobId?: string; view?: "archive" } = {}) {
+export default function AuthGate({
+  jobId,
+  view,
+  station,
+  traveler,
+}: {
+  jobId?: string;
+  view?: "archive";
+  station?: { jobId: string; roomId: string };
+  traveler?: { jobId: string; roomId: string };
+} = {}) {
   const supabase = getSupabaseBrowser();
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [profile, setProfile] = useState<Profile | null | undefined>(undefined);
@@ -40,7 +50,7 @@ export default function AuthGate({ jobId, view }: { jobId?: string; view?: "arch
   }, [supabase, userId]);
 
   // No Supabase configured: original local-only behavior, no auth.
-  if (!supabase) return <Board auth={null} jobId={jobId} view={view} />;
+  if (!supabase) return <Board auth={null} jobId={jobId} view={view} station={station} traveler={traveler} />;
 
   if (session === undefined) return null;
   if (!session) return <LoginScreen supabase={supabase} />;
@@ -53,14 +63,14 @@ export default function AuthGate({ jobId, view }: { jobId?: string; view?: "arch
   if (!profile?.approved) {
     return (
       <div className="flex min-h-screen items-center justify-center p-4">
-        <div className="w-full max-w-[430px] rounded-[18px] border border-line bg-[#151c24] p-[22px] text-center shadow-dialog">
-          <h1 className="text-[22px] font-bold tracking-[.08em]">OGEE MILLWORK</h1>
+        <div className="w-full max-w-[400px] rounded-[22px] bg-white p-7 text-center shadow-dialog ring-1 ring-black/[0.06]">
+          <h1 className="text-[28px] font-semibold tracking-[-0.03em]">Ogee Millwork</h1>
           <p className="mt-4 text-[15px]">Your account is awaiting approval.</p>
           <p className="mt-2 text-[13px] text-muted">
             An admin needs to approve <span className="font-semibold">{session.user.email}</span> before
-            you can see the board.
+            you can see the queue.
           </p>
-          <button className="mt-6 rounded-[10px] border border-line bg-panel2 px-[11px] py-2 font-bold" onClick={signOut}>
+          <button className="mt-6 rounded-[12px] bg-panel2 px-4 py-2 font-semibold" onClick={signOut}>
             Sign out
           </button>
         </div>
@@ -72,6 +82,8 @@ export default function AuthGate({ jobId, view }: { jobId?: string; view?: "arch
     <Board
       jobId={jobId}
       view={view}
+      station={station}
+      traveler={traveler}
       auth={{
         token: session.access_token,
         userId: session.user.id,

@@ -1,9 +1,12 @@
 import { OGEE_DEFAULTS } from "./defaults";
+import { ensureStageStamp } from "./rooms";
+import { syncMaterials } from "./materials";
+import { defaultGate } from "./shop";
 import { BoardData, Job, JobState, Room } from "./types";
 
-// v10: dropped the demo seed jobs for the real project list — a new key so
-// browsers holding the old demo data start fresh instead of resurrecting it.
-const STORAGE_KEY = "ogee-pma-v10-local";
+// v11: v2 shop-ops preview data (stage aging, blockers, pick lists). A new
+// key so browsers holding the previous preview list start fresh.
+const STORAGE_KEY = "ogee-pma-v13-local";
 
 export function cloneDefaults(): BoardData {
   const data: BoardData = JSON.parse(JSON.stringify(OGEE_DEFAULTS));
@@ -23,13 +26,25 @@ export function normalizeJobs(jobs: LegacyJob[]): Job[] {
   const fixState = (state?: string) => (state === "Punch" ? "Adjustment" : state) as JobState | undefined;
   return jobs.map((j) => {
     const state = fixState(j.state ?? j.states?.[0]) ?? "Discovery";
-    const rooms: Room[] = j.rooms?.length ? j.rooms : [{ id: `${j.id}-main`, name: "Main", state }];
+    const fallbackAt = (j as Job).updatedAt || ((j as { updated_at?: string }).updated_at ?? "");
+    const rooms: Room[] = (j.rooms?.length ? j.rooms : [{ id: `${j.id}-main`, name: "Main", state }]).map((r) => {
+      const stamped = r.stageEnteredAt || !fallbackAt ? r : ensureStageStamp(r, fallbackAt);
+      return {
+        ...stamped,
+        pickList: stamped.pickList ?? [],
+        release: stamped.release ?? defaultGate(stamped),
+        phases: stamped.phases ?? [],
+      };
+    });
     const { states: _legacy, ...rest } = j;
-    return {
+    const job: Job = {
       ...rest,
       priority: (j.priority as string) === "Normal" ? "Medium" : j.priority,
       state,
       rooms,
+      updatedAt: fallbackAt || (j as Job).updatedAt,
+      approvals: (j as Job).approvals ?? [],
+      activity: (j as Job).activity ?? [],
       subtasks: (j.subtasks ?? []).map((s) => ({
         ...s,
         status: s.status ?? (s.done ? "Complete" : "Queued"),
@@ -37,6 +52,7 @@ export function normalizeJobs(jobs: LegacyJob[]): Job[] {
         roomId: s.roomId && rooms.some((r) => r.id === s.roomId) ? s.roomId : rooms[0].id,
       })),
     };
+    return syncMaterials(job);
   });
 }
 

@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { SupabaseClient } from "@supabase/supabase-js";
 
-const inputCls = "w-full rounded-[10px] border border-line bg-[#0f151c] px-2.5 py-[9px] text-ink";
+const inputCls =
+  "apple-focus w-full rounded-[12px] border-0 bg-panel2 px-3 py-[11px] text-[15px] text-ink placeholder:text-muted";
 
 export default function LoginScreen({ supabase }: { supabase: SupabaseClient }) {
   const [mode, setMode] = useState<"login" | "signup">("login");
@@ -21,7 +22,6 @@ export default function LoginScreen({ supabase }: { supabase: SupabaseClient }) 
       provider: "google",
       options: { redirectTo: window.location.origin },
     });
-    // On success the browser navigates away to Google; only errors come back.
     if (error) {
       setError(error.message);
       setBusy(false);
@@ -41,8 +41,6 @@ export default function LoginScreen({ supabase }: { supabase: SupabaseClient }) 
         const { data, error } = await supabase.auth.signUp({ email, password });
         if (error) setError(error.message);
         else if (!data.session) setNotice("Check your email to confirm your account, then log in.");
-        // With email confirmation off, signUp returns a session and AuthGate
-        // moves to the awaiting-approval screen on its own.
       }
     } finally {
       setBusy(false);
@@ -50,14 +48,17 @@ export default function LoginScreen({ supabase }: { supabase: SupabaseClient }) 
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center p-4">
-      <form onSubmit={submit} className="w-full max-w-[430px] rounded-[18px] border border-line bg-[#151c24] p-[22px] shadow-dialog">
-        <h1 className="text-center text-[22px] font-bold tracking-[.08em]">OGEE MILLWORK</h1>
-        <p className="mt-[3px] text-center text-[13px] text-muted">
-          {mode === "login" ? "Log in to the shop board" : "Sign up — an admin approves new accounts"}
+    <div className="flex min-h-screen items-center justify-center bg-canvas p-4">
+      <form
+        onSubmit={submit}
+        className="w-full max-w-[400px] rounded-[22px] bg-white/80 p-7 shadow-dialog ring-1 ring-black/[0.06] backdrop-blur-xl"
+      >
+        <h1 className="text-center text-[28px] font-semibold tracking-[-0.03em]">Ogee Millwork</h1>
+        <p className="mt-1 text-center text-[14px] text-muted">
+          {mode === "login" ? "Sign in to the shop queue" : "Sign up — an admin approves new accounts"}
         </p>
 
-        <label className="mb-3 mt-6 grid gap-[5px] text-[13px] [font-weight:650]">
+        <label className="mb-3 mt-6 grid gap-1.5 text-[13px] font-medium">
           Email
           <input
             type="email"
@@ -68,7 +69,7 @@ export default function LoginScreen({ supabase }: { supabase: SupabaseClient }) 
             required
           />
         </label>
-        <label className="mb-3 grid gap-[5px] text-[13px] [font-weight:650]">
+        <label className="mb-3 grid gap-1.5 text-[13px] font-medium">
           Password
           <input
             type="password"
@@ -81,48 +82,42 @@ export default function LoginScreen({ supabase }: { supabase: SupabaseClient }) 
           />
         </label>
 
-        {error && <p className="mb-3 text-[13px] text-[#ff9d9d]">{error}</p>}
-        {notice && <p className="mb-3 text-[13px] text-[#8ee4a6]">{notice}</p>}
+        {error && <p className="mb-3 text-[13px] text-[#D70015]">{error}</p>}
+        {notice && <p className="mb-3 text-[13px] text-ok">{notice}</p>}
 
         <button
           type="submit"
           disabled={busy}
-          className="w-full rounded-[10px] border border-warn bg-accent px-[11px] py-2 font-bold text-[#17130c] disabled:opacity-60"
+          className="w-full rounded-[12px] bg-accent py-[11px] text-[15px] font-semibold text-white disabled:opacity-60"
         >
-          {busy ? "…" : mode === "login" ? "Log in" : "Sign up"}
+          {busy ? "…" : mode === "login" ? "Sign In" : "Sign Up"}
         </button>
 
         <div className="my-4 flex items-center gap-3 text-[12px] text-muted">
-          <span className="h-px flex-1 bg-line" />
+          <span className="h-px flex-1 bg-black/[0.08]" />
           or
-          <span className="h-px flex-1 bg-line" />
+          <span className="h-px flex-1 bg-black/[0.08]" />
         </div>
 
         <button
           type="button"
           disabled={busy}
           onClick={signInWithGoogle}
-          className="flex w-full items-center justify-center gap-2 rounded-[10px] border border-line bg-panel2 px-[11px] py-2 font-bold disabled:opacity-60"
+          className="flex w-full items-center justify-center gap-2 rounded-[12px] bg-panel2 py-[11px] text-[15px] font-semibold disabled:opacity-60"
         >
-          <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
-            <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
-            <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
-            <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
-            <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
-          </svg>
           Continue with Google
         </button>
 
         <button
           type="button"
-          className="mt-4 w-full border-0 bg-transparent text-center text-[13px] text-muted underline"
+          className="mt-4 w-full text-center text-[13px] font-medium text-accent"
           onClick={() => {
             setMode(mode === "login" ? "signup" : "login");
             setError("");
             setNotice("");
           }}
         >
-          {mode === "login" ? "New here? Sign up" : "Have an account? Log in"}
+          {mode === "login" ? "New here? Sign up" : "Have an account? Sign in"}
         </button>
       </form>
     </div>
