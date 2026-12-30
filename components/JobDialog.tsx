@@ -81,9 +81,9 @@ export default function JobDialog({
       ["Materials", job.materials],
     ];
     return (
-      <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/25 p-4" onMouseDown={onClose}>
+      <div className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto bg-black/25 p-0 md:items-start md:p-4" onMouseDown={onClose}>
         <div
-          className="w-full max-w-[640px] rounded-[18px] border border-line bg-white p-[18px] shadow-dialog"
+          className="sheet-safe flex max-h-[100dvh] w-full max-w-[640px] flex-col overflow-y-auto rounded-t-[18px] border border-line bg-white p-[18px] shadow-dialog md:rounded-[18px]"
           onMouseDown={(e) => e.stopPropagation()}
         >
           <div className="flex items-start justify-between">
@@ -154,7 +154,7 @@ export default function JobDialog({
             </div>
           )}
 
-          <div className="mt-[18px] flex gap-2 border-t border-line pt-3.5">
+          <div className="sticky bottom-0 mt-[18px] flex gap-2 border-t border-line bg-white pt-3.5">
             <span className="flex-1" />
             <button className="rounded-[10px] border border-line bg-panel2 px-[11px] py-2 font-bold" onClick={onClose}>
               Close
@@ -174,9 +174,9 @@ export default function JobDialog({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/25 p-4" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto bg-black/25 p-0 md:items-start md:p-4" onMouseDown={onClose}>
       <div
-        className="w-full max-w-[850px] rounded-[18px] border border-line bg-white p-[18px] shadow-dialog"
+        className="sheet-safe flex max-h-[100dvh] w-full max-w-[850px] flex-col overflow-y-auto rounded-t-[18px] border border-line bg-white p-[18px] shadow-dialog md:my-4 md:rounded-[18px]"
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between">
@@ -189,7 +189,7 @@ export default function JobDialog({
           </button>
         </div>
 
-        <div className="mb-3.5 mt-[18px] flex gap-[7px] border-b border-line pb-2.5">
+        <div className="mb-3.5 mt-[18px] flex gap-[7px] overflow-x-auto border-b border-line pb-2.5">
           {TABS.map((t) => (
             <button
               key={t.id}
@@ -217,7 +217,7 @@ export default function JobDialog({
         {tab === "subtasks" && <TasksSection draft={draft} setDraft={setDraft} employees={employees} />}
         {tab === "links" && <LinksSection draft={draft} setDraft={setDraft} />}
 
-        <div className="mt-[18px] flex gap-2 border-t border-line pt-3.5">
+        <div className="sticky bottom-0 mt-[18px] flex gap-2 border-t border-line bg-white pt-3.5">
           {!isNew && (
             <button className="rounded-[10px] border bg-[#FF3B30] text-white px-[11px] py-2 font-bold text-[#D70015]" onClick={onDelete}>
               Delete Job

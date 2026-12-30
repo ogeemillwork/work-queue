@@ -573,7 +573,7 @@ export default function Board({
   }
 
   return (
-    <div className="min-h-screen bg-canvas">
+    <div className={`min-h-screen bg-canvas md:pb-0 ${home && !station && !traveler ? "pb-[calc(64px+env(safe-area-inset-bottom))]" : ""}`}>
       <header className="apple-toolbar sticky top-0 z-20 border-b border-black/[0.06]">
         <div className="mx-auto flex max-w-[1180px] flex-wrap items-center gap-3 px-4 py-3 sm:px-6">
           <div className="min-w-0">
@@ -581,7 +581,7 @@ export default function Board({
             <div className="text-[12px] text-muted">{dbMode ? "Shared shop queue" : "Local preview"}</div>
           </div>
           {home && !station && !traveler && (
-            <div className="order-3 w-full overflow-x-auto sm:order-none sm:w-auto sm:flex-1 sm:flex sm:justify-center">
+            <div className="order-3 hidden w-full overflow-x-auto md:order-none md:flex md:w-auto md:flex-1 md:justify-center">
               <SegmentedControl
                 value={showingArchive ? "archive" : primaryView}
                 onChange={openPrimary}
@@ -601,7 +601,7 @@ export default function Board({
               <input
                 ref={searchRef}
                 type="search"
-                className="apple-focus hidden w-[220px] rounded-full border-0 bg-white/80 px-3 py-2 text-[13px] shadow-card ring-1 ring-black/[0.06] sm:block"
+                className="apple-focus hidden w-[220px] rounded-full border-0 bg-white/80 px-3 py-2 text-[13px] shadow-card ring-1 ring-black/[0.06] md:block"
                 placeholder="Search  ⌘K"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -669,6 +669,12 @@ export default function Board({
                         Approvals
                       </button>
                     )}
+                    <button className="w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => { openPrimary("materials"); setMenuOpen(false); }}>
+                      Materials
+                    </button>
+                    <button className="w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => { openPrimary("bottlenecks"); setMenuOpen(false); }}>
+                      Bottlenecks
+                    </button>
                     <button className="w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => { openArchive(); setMenuOpen(false); }}>
                       Archive
                     </button>
@@ -698,6 +704,17 @@ export default function Board({
             </div>
           </div>
         </div>
+        {home && (
+          <div className="px-4 pb-3 md:hidden">
+            <input
+              type="search"
+              className="apple-focus w-full rounded-full border-0 bg-white px-3 py-2.5 text-[16px] shadow-card ring-1 ring-black/[0.06]"
+              placeholder="Search jobs"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+        )}
       </header>
 
       {station && (
@@ -860,6 +877,43 @@ export default function Board({
           onDelete={() => deleteJob(editing.job.id)}
           onClose={() => setEditing(null)}
         />
+      )}
+
+      {home && !station && !traveler && (
+        <nav className="mobile-tabbar fixed inset-x-0 bottom-0 z-30 border-t border-black/[0.06] bg-white/90 backdrop-blur-xl md:hidden">
+          <div className="grid grid-cols-5">
+            {(
+              [
+                ["today", "Today"],
+                ["boards", "Board"],
+                ["todos", "To-Dos"],
+                ["timeline", "Timeline"],
+                ["more", "More"],
+              ] as const
+            ).map(([id, label]) => {
+              const active = id === "more" ? menuOpen || primaryView === "materials" || primaryView === "bottlenecks" || showingArchive : primaryView === id && !showingArchive;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  className={`flex min-h-[52px] flex-col items-center justify-center text-[11px] font-semibold ${
+                    active ? "text-accent" : "text-muted"
+                  }`}
+                  onClick={() => {
+                    if (id === "more") {
+                      setMenuOpen((v) => !v);
+                      return;
+                    }
+                    setMenuOpen(false);
+                    openPrimary(id);
+                  }}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        </nav>
       )}
     </div>
   );

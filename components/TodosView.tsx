@@ -67,13 +67,13 @@ export default function TodosView({
       <h2 className="text-[28px] font-semibold tracking-[-0.03em]">To-Dos</h2>
       <p className="mt-1 text-[14px] text-muted">Every open task across the shop.</p>
       <div className="mt-3 flex flex-wrap gap-2">
-        <select className="rounded-full bg-white px-3 py-1.5 text-[13px] ring-1 ring-black/[0.06]" value={person} onChange={(e) => setPerson(e.target.value)}>
+        <select className="min-h-[44px] rounded-full bg-white px-3 py-1.5 text-[16px] ring-1 ring-black/[0.06] md:text-[13px]" value={person} onChange={(e) => setPerson(e.target.value)}>
           <option value="">All people</option>
           {employees.map((e) => (
             <option key={e}>{e}</option>
           ))}
         </select>
-        <select className="rounded-full bg-white px-3 py-1.5 text-[13px] ring-1 ring-black/[0.06]" value={jobId} onChange={(e) => setJobId(e.target.value)}>
+        <select className="min-h-[44px] max-w-full rounded-full bg-white px-3 py-1.5 text-[16px] ring-1 ring-black/[0.06] md:text-[13px]" value={jobId} onChange={(e) => setJobId(e.target.value)}>
           <option value="">All jobs</option>
           {jobs.map((j) => (
             <option key={j.id} value={j.id}>
@@ -81,7 +81,7 @@ export default function TodosView({
             </option>
           ))}
         </select>
-        <select className="rounded-full bg-white px-3 py-1.5 text-[13px] ring-1 ring-black/[0.06]" value={status} onChange={(e) => setStatus(e.target.value as "" | Status)}>
+        <select className="min-h-[44px] rounded-full bg-white px-3 py-1.5 text-[16px] ring-1 ring-black/[0.06] md:text-[13px]" value={status} onChange={(e) => setStatus(e.target.value as "" | Status)}>
           <option value="">All statuses</option>
           <option>Queued</option>
           <option>In Progress</option>
@@ -92,7 +92,7 @@ export default function TodosView({
 
       {canEdit && (
         <div className="mt-3 flex flex-wrap gap-2">
-          <select className="rounded-[12px] bg-white px-3 py-2 text-[13px] ring-1 ring-black/[0.06]" value={targetJob} onChange={(e) => setTargetJob(e.target.value)}>
+          <select className="min-h-[44px] w-full rounded-[12px] bg-white px-3 py-2 text-[16px] ring-1 ring-black/[0.06] md:w-auto md:text-[13px]" value={targetJob} onChange={(e) => setTargetJob(e.target.value)}>
             {jobs.map((j) => (
               <option key={j.id} value={j.id}>
                 {j.name}
@@ -100,13 +100,13 @@ export default function TodosView({
             ))}
           </select>
           <input
-            className="apple-focus min-w-[220px] flex-1 rounded-[12px] border-0 bg-white px-3 py-2 text-[14px] ring-1 ring-black/[0.06]"
+            className="apple-focus min-h-[44px] w-full min-w-0 flex-1 rounded-[12px] border-0 bg-white px-3 py-2 text-[16px] ring-1 ring-black/[0.06] md:min-w-[220px] md:text-[14px]"
             placeholder="New task"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && addTask()}
           />
-          <button type="button" className="rounded-full bg-accent px-3 py-2 text-[13px] font-semibold text-white" onClick={addTask}>
+          <button type="button" className="min-h-[44px] rounded-full bg-accent px-4 py-2 text-[15px] font-semibold text-white" onClick={addTask}>
             + Add Task
           </button>
         </div>
@@ -116,12 +116,14 @@ export default function TodosView({
         {rows.length === 0 && <p className="px-4 py-10 text-center text-[14px] text-muted">No open tasks match.</p>}
         {rows.map(({ job, task }) => (
           <div key={task.id} className="flex items-center gap-3 border-b border-black/[0.06] px-4 py-3 last:border-0">
-            <input
-              type="checkbox"
-              className="accent-accent"
-              disabled={!canEdit}
-              onChange={() => checkOff(job, task)}
-            />
+            <label className="flex h-11 w-11 shrink-0 items-center justify-center">
+              <input
+                type="checkbox"
+                className="h-5 w-5 accent-accent"
+                disabled={!canEdit}
+                onChange={() => checkOff(job, task)}
+              />
+            </label>
             <button type="button" className="min-w-0 flex-1 text-left" onClick={() => onOpenRoom(job.id, task.roomId ?? job.rooms[0]?.id)}>
               <div className="text-[14px] font-semibold">{task.title}</div>
               <div className="text-[12px] text-muted">

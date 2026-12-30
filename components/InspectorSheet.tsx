@@ -62,7 +62,7 @@ export default function InspectorSheet({
   return (
     <div className="fixed inset-0 z-40 flex justify-end bg-black/20 apple-ease" onMouseDown={onClose}>
       <aside
-        className="flex h-full w-full max-w-[440px] flex-col bg-white shadow-sheet"
+        className="sheet-safe flex h-full w-full flex-col bg-white shadow-sheet md:max-w-[440px]"
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3 border-b border-black/[0.06] px-5 py-4">
@@ -72,7 +72,7 @@ export default function InspectorSheet({
           </div>
           <button
             type="button"
-            className="rounded-full bg-panel2 px-3 py-1.5 text-[13px] font-semibold text-muted apple-ease hover:text-ink"
+            className="min-h-[44px] rounded-full bg-panel2 px-3 py-1.5 text-[13px] font-semibold text-muted apple-ease hover:text-ink"
             onClick={onClose}
           >
             Close

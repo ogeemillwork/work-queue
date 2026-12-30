@@ -75,11 +75,11 @@ export default function BoardsView({
           ))}
         </div>
       ) : (
-        <div className="mt-4 grid gap-3 overflow-x-auto md:grid-flow-col md:auto-cols-[minmax(220px,1fr)]">
+        <div className="mt-4 flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 md:grid md:grid-flow-col md:auto-cols-[minmax(220px,1fr)] md:overflow-visible">
           {columns.map((column) => {
             const col = visible.filter(({ room }) => columnOf(room) === column);
             return (
-              <section key={column} className="min-h-[280px] rounded-[16px] bg-white/70 p-2 ring-1 ring-black/[0.06]">
+              <section key={column} className="min-h-[280px] w-[min(86vw,320px)] shrink-0 snap-start rounded-[16px] bg-white/70 p-2 ring-1 ring-black/[0.06] md:w-auto">
                 <h3 className="px-2 py-2 text-[13px] font-semibold">
                   {column} <span className="tabular-nums text-muted">{col.length}</span>
                 </h3>

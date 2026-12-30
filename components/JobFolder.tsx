@@ -147,7 +147,7 @@ export default function JobFolder({
     <div className="mx-auto max-w-[1100px] px-4 py-5 sm:px-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <Link href="/" className="text-[13px] font-semibold text-accent">
+          <Link href="/" className="inline-flex min-h-[44px] items-center text-[13px] font-semibold text-accent">
             ← Today
           </Link>
           <h2 className="mt-1 text-[28px] font-semibold tracking-[-0.03em]">{draft.name}</h2>
@@ -257,7 +257,7 @@ export default function JobFolder({
                 </div>
                 {canEdit ? (
                   <select
-                    className="mt-2 rounded-[10px] bg-panel2 px-2 py-1.5 text-[13px]"
+                    className="mt-2 min-h-[44px] w-full rounded-[10px] bg-panel2 px-2 py-1.5 text-[16px] md:w-auto md:text-[13px]"
                     value={room.state}
                     onChange={(e) => save(setRoomState(draft, room.id, e.target.value as JobState, templates))}
                   >
@@ -328,7 +328,7 @@ export default function JobFolder({
                 onChange={(e) => setNewRoomName(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && addRoom()}
               />
-              <button type="button" className="rounded-full bg-accent px-3 py-2 text-[13px] font-semibold text-white" onClick={addRoom}>
+              <button type="button" className="min-h-[44px] rounded-full bg-accent px-3 py-2 text-[13px] font-semibold text-white" onClick={addRoom}>
                 Add room
               </button>
             </div>
@@ -370,32 +370,48 @@ export default function JobFolder({
               )}
             </div>
           ) : (
-            <table className="w-full text-left text-[13px]">
-              <thead className="bg-panel2 text-muted">
-                <tr>
-                  <th className="px-3 py-2 font-semibold">Room</th>
-                  <th className="px-3 py-2 font-semibold">Phase</th>
-                  <th className="px-3 py-2 font-semibold">Start</th>
-                  <th className="px-3 py-2 font-semibold">End</th>
-                  <th className="px-3 py-2 font-semibold">Status</th>
-                  <th className="px-3 py-2 font-semibold">Worker</th>
-                </tr>
-              </thead>
-              <tbody>
+            <>
+              <div className="grid gap-2 p-3 md:hidden">
                 {rooms.flatMap((room) =>
                   savedPhases(room).map((phase) => (
-                    <tr key={phase.id} className="border-t border-black/[0.06]">
-                      <td className="px-3 py-2">{room.name}</td>
-                      <td className="px-3 py-2">{phase.phase}</td>
-                      <td className="px-3 py-2 tabular-nums">{phase.start}</td>
-                      <td className="px-3 py-2 tabular-nums">{phase.end}</td>
-                      <td className="px-3 py-2">{phase.status}</td>
-                      <td className="px-3 py-2">{phase.employee || "—"}</td>
-                    </tr>
+                    <div key={phase.id} className="rounded-[12px] bg-panel2 px-3 py-2 text-[13px]">
+                      <div className="font-semibold">
+                        {room.name} · {phase.phase}
+                      </div>
+                      <div className="text-muted tabular-nums">
+                        {phase.start} → {phase.end} · {phase.status} · {phase.employee || "—"}
+                      </div>
+                    </div>
                   ))
                 )}
-              </tbody>
-            </table>
+              </div>
+              <table className="hidden w-full text-left text-[13px] md:table">
+                <thead className="bg-panel2 text-muted">
+                  <tr>
+                    <th className="px-3 py-2 font-semibold">Room</th>
+                    <th className="px-3 py-2 font-semibold">Phase</th>
+                    <th className="px-3 py-2 font-semibold">Start</th>
+                    <th className="px-3 py-2 font-semibold">End</th>
+                    <th className="px-3 py-2 font-semibold">Status</th>
+                    <th className="px-3 py-2 font-semibold">Worker</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rooms.flatMap((room) =>
+                    savedPhases(room).map((phase) => (
+                      <tr key={phase.id} className="border-t border-black/[0.06]">
+                        <td className="px-3 py-2">{room.name}</td>
+                        <td className="px-3 py-2">{phase.phase}</td>
+                        <td className="px-3 py-2 tabular-nums">{phase.start}</td>
+                        <td className="px-3 py-2 tabular-nums">{phase.end}</td>
+                        <td className="px-3 py-2">{phase.status}</td>
+                        <td className="px-3 py-2">{phase.employee || "—"}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </>
           )}
         </div>
       )}

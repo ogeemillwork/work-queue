@@ -1,0 +1,17 @@
+{
+  "name": "OGEE Millwork",
+  "short_name": "OGEE",
+  "description": "Shop work queue for OGEE Millwork",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F5F5F7",
+  "theme_color": "#F5F5F7",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

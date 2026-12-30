@@ -87,7 +87,7 @@ export default function MaterialsFlowView({
                   {canEdit && flow !== "Delivered" && (
                     <button
                       type="button"
-                      className="mt-2 rounded-full bg-accent px-3 py-1 text-[12px] font-semibold text-white"
+                      className="mt-2 min-h-[44px] rounded-full bg-accent px-3 py-2 text-[13px] font-semibold text-white"
                       onClick={() => setFlow(job, room.id, item.id, flow === "To Order" ? "On Order" : "Delivered")}
                     >
                       {flow === "To Order" ? "Mark Ordered" : "Mark Delivered"}

@@ -79,14 +79,14 @@ export default function TimelineView({
           {span === "week" ? "Week view" : "Month view"} · {start} to {end}. Today is the red line.
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
-          <select className="rounded-full bg-white px-3 py-1.5 text-[13px] ring-1 ring-black/[0.06]" value={worker} onChange={(e) => setWorker(e.target.value)}>
+          <select className="min-h-[44px] rounded-full bg-white px-3 py-1.5 text-[16px] ring-1 ring-black/[0.06] md:text-[13px]" value={worker} onChange={(e) => setWorker(e.target.value)}>
             <option value="">All workers</option>
             {employees.filter((e) => e.toLowerCase() !== "user").map((e) => (
               <option key={e}>{e}</option>
             ))}
           </select>
           <select
-            className="rounded-full bg-white px-3 py-1.5 text-[13px] ring-1 ring-black/[0.06]"
+            className="min-h-[44px] rounded-full bg-white px-3 py-1.5 text-[16px] ring-1 ring-black/[0.06] md:text-[13px]"
             value={phase}
             onChange={(e) => setPhase(e.target.value as typeof phase)}
           >
@@ -98,14 +98,14 @@ export default function TimelineView({
           </select>
           <button
             type="button"
-            className={`rounded-full px-3 py-1.5 text-[13px] font-semibold ${span === "week" ? "bg-ink text-white" : "bg-white ring-1 ring-black/[0.06]"}`}
+            className={`min-h-[44px] rounded-full px-3 py-1.5 text-[13px] font-semibold ${span === "week" ? "bg-ink text-white" : "bg-white ring-1 ring-black/[0.06]"}`}
             onClick={() => setSpan("week")}
           >
             Week
           </button>
           <button
             type="button"
-            className={`rounded-full px-3 py-1.5 text-[13px] font-semibold ${span === "month" ? "bg-ink text-white" : "bg-white ring-1 ring-black/[0.06]"}`}
+            className={`min-h-[44px] rounded-full px-3 py-1.5 text-[13px] font-semibold ${span === "month" ? "bg-ink text-white" : "bg-white ring-1 ring-black/[0.06]"}`}
             onClick={() => setSpan("month")}
           >
             Month
@@ -122,9 +122,9 @@ export default function TimelineView({
         </div>
 
         <div className="mt-4 overflow-x-auto rounded-[16px] bg-white shadow-card ring-1 ring-black/[0.06]">
-          <div className="min-w-[900px]">
-            <div className="grid grid-cols-[220px_1fr] border-b border-black/[0.06] bg-panel2">
-              <div className="px-3 py-2 text-[12px] font-semibold text-muted">Job / room</div>
+          <div className="min-w-[760px]">
+            <div className="grid grid-cols-[132px_1fr] border-b border-black/[0.06] bg-panel2 md:grid-cols-[220px_1fr]">
+              <div className="sticky left-0 z-20 bg-panel2 px-3 py-2 text-[12px] font-semibold text-muted">Job / room</div>
               <div className="relative h-8">
                 {labels.map((label) => (
                   <span
@@ -139,8 +139,8 @@ export default function TimelineView({
             </div>
             {rows.length === 0 && <p className="px-4 py-10 text-center text-[14px] text-muted">Nothing waiting here</p>}
             {rows.map(({ job, room, phases }) => (
-              <div key={room.id} className="grid w-full grid-cols-[220px_1fr] border-b border-black/[0.06] last:border-0">
-                <div className="px-3 py-3">
+              <div key={room.id} className="grid w-full grid-cols-[132px_1fr] border-b border-black/[0.06] last:border-0 md:grid-cols-[220px_1fr]">
+                <div className="sticky left-0 z-10 bg-white px-3 py-3">
                   <button type="button" className="text-left" onClick={() => onOpenJob(job.id)}>
                     <div className="text-[13px] font-semibold">{room.name}</div>
                     <div className="text-[12px] text-muted">{job.name}</div>
