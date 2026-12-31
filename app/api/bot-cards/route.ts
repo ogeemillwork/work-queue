@@ -3,6 +3,8 @@ import { isBotStatus } from "@/lib/botBoard";
 import { getSupabaseAnon, isDbConfigured } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
+export const revalidate = 0;
+export const fetchCache = "force-no-store";
 
 const PRIORITIES = new Set(["low", "normal", "high"]);
 

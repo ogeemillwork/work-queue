@@ -10,6 +10,8 @@ import { BLOCKER_CATEGORIES, BlockerCategory, Job, JobState, PickItem, PickStatu
 import { sendJobWebhooks } from "@/lib/webhook";
 
 export const dynamic = "force-dynamic";
+export const revalidate = 0;
+export const fetchCache = "force-no-store";
 
 async function loadJobs(supabase: { from: (t: string) => any }): Promise<Job[]> {
   const { data, error } = await supabase.from("jobs").select("*").order("created_at");

@@ -3,6 +3,8 @@ import { isChecklistKey } from "@/lib/stageChecklists";
 import { getSupabaseAnon, isDbConfigured } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
+export const revalidate = 0;
+export const fetchCache = "force-no-store";
 
 function bearer(req: NextRequest): string {
   const header = req.headers.get("authorization") ?? "";
@@ -49,7 +51,10 @@ export async function GET(req: NextRequest) {
   if (!supabase) return jsonError("Database not configured", 503);
   const { data, error } = await supabase.rpc("stage_checklists_list", { p_token: token });
   if (error) return jsonError(error.message.replace(/^.*invalid token.*$/i, "invalid token"), rpcStatus(error.message));
-  return NextResponse.json({ checklists: data ?? [] });
+  return NextResponse.json(
+    { checklists: data ?? [] },
+    { headers: { "Cache-Control": "no-store, no-cache, must-revalidate" } }
+  );
 }
 
 export async function PUT(req: NextRequest) {

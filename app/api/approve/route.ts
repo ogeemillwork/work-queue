@@ -5,6 +5,8 @@ import { getSupabaseServiceRole, isDbConfigured } from "@/lib/supabase";
 import { Job } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
+export const revalidate = 0;
+export const fetchCache = "force-no-store";
 
 async function loadJobs(): Promise<Job[] | null> {
   const supabase = getSupabaseServiceRole();

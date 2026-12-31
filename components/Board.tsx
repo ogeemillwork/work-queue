@@ -412,6 +412,7 @@ export default function Board({
     const sb = dbMode ? getSupabaseBrowser() : null;
     const channel = sb
       ?.channel("stage-checklists")
+      .on("postgres_changes", { event: "*", schema: "public", table: "stage_checklists" }, loadChecklists)
       .on("postgres_changes", { event: "*", schema: "public", table: "stage_checklist_runs" }, loadChecklists)
       .on("postgres_changes", { event: "*", schema: "public", table: "stage_checklist_items" }, loadChecklists)
       .subscribe();
