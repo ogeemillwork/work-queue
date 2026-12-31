@@ -7,7 +7,11 @@ import { patchPickItem } from "@/lib/materials";
 import { newRoom, setRoomState } from "@/lib/rooms";
 import { defaultGate, flowToStatus, gateReady, materialFlow, savedPhases } from "@/lib/shop";
 import { Job, JobState, PIPELINE, StateTemplate } from "@/lib/types";
+import { ChecklistRun, openRunFor } from "@/lib/stageChecklists";
+import StageChecklist from "./StageChecklist";
+import StageOverrideDialog from "./StageOverrideDialog";
 import StageTrack from "./StageTrack";
+import { unansweredItems } from "@/lib/stageChecklists";
 
 const SECTIONS = [
   ["next", "Next up"],
@@ -22,6 +26,13 @@ const SECTIONS = [
 export default function JobFolder({
   job,
   canEdit,
+  canMove,
+  canAnswer,
+  canOverride,
+  checklistRuns,
+  onAnswerChecklist,
+  onOverrideMove,
+  roomBlocked,
   templates,
   employees,
   onSave,
@@ -31,6 +42,13 @@ export default function JobFolder({
 }: {
   job: Job | undefined;
   canEdit: boolean;
+  canMove: boolean;
+  canAnswer: boolean;
+  canOverride: boolean;
+  checklistRuns: ChecklistRun[];
+  onAnswerChecklist: (itemId: string, answer: "yes" | "no" | "na", note: string) => void;
+  onOverrideMove: (roomId: string, toState: JobState, reason: string) => void;
+  roomBlocked: (roomId: string, stage: string) => boolean;
   templates: StateTemplate[];
   employees: string[];
   onSave: (job: Job) => void;
@@ -41,6 +59,7 @@ export default function JobFolder({
   const [draft, setDraft] = useState<Job | undefined>(job);
   const [newRoomName, setNewRoomName] = useState("");
   const [taskTitle, setTaskTitle] = useState("");
+  const [overrideRoom, setOverrideRoom] = useState<string | null>(null);
 
   useEffect(() => {
     setDraft(job);
@@ -129,30 +148,48 @@ export default function JobFolder({
                 )}
               </div>
               <StageTrack state={room.state} />
-              {canEdit && (
+              {(canEdit || canMove) && (
                 <div className="mt-2 grid gap-2">
                   {room.state !== "Complete" && (
                     <button
                       type="button"
-                      className="min-h-[44px] w-full rounded-full bg-accent text-[14px] font-semibold text-white"
+                      className="min-h-[44px] w-full rounded-full bg-accent text-[14px] font-semibold text-white disabled:opacity-50"
+                      disabled={roomBlocked(room.id, room.state)}
                       onClick={() => {
+                        if (roomBlocked(room.id, room.state)) return;
                         const i = PIPELINE.indexOf(room.state);
                         const next = room.state === "Adjustment" ? room.returnState ?? "Discovery" : PIPELINE[i + 1] ?? "Complete";
                         save(setRoomState(draft, room.id, next, templates));
                       }}
                     >
-                      Move forward
+                      {roomBlocked(room.id, room.state) ? "Checklist incomplete" : "Move forward"}
                     </button>
                   )}
-                  <select
-                    className="min-h-[44px] w-full rounded-[12px] bg-white px-3 text-[16px]"
-                    value={room.state}
-                    onChange={(e) => save(setRoomState(draft, room.id, e.target.value as JobState, templates))}
-                  >
-                    {[...PIPELINE, "Adjustment" as JobState].map((st) => <option key={st}>{st}</option>)}
-                  </select>
+                  {canOverride && roomBlocked(room.id, room.state) && (
+                    <button
+                      type="button"
+                      className="min-h-[44px] w-full rounded-full bg-panel2 text-[14px] font-semibold"
+                      onClick={() => setOverrideRoom(room.id)}
+                    >
+                      Override and move
+                    </button>
+                  )}
+                  {canEdit && (
+                    <select
+                      className="min-h-[44px] w-full rounded-[12px] bg-white px-3 text-[16px]"
+                      value={room.state}
+                      onChange={(e) => save(setRoomState(draft, room.id, e.target.value as JobState, templates))}
+                    >
+                      {[...PIPELINE, "Adjustment" as JobState].map((st) => <option key={st}>{st}</option>)}
+                    </select>
+                  )}
                 </div>
               )}
+              <StageChecklist
+                run={openRunFor(checklistRuns, draft.id, room.id, room.state)}
+                canAnswer={canAnswer}
+                onAnswer={onAnswerChecklist}
+              />
               <div className="mt-2 flex flex-wrap gap-2">
                 {([
                   ["drawingsApproved", "Drawings"],
@@ -335,6 +372,22 @@ export default function JobFolder({
           </div>
         ))}
       </Section>
+
+      {overrideRoom && draft && (
+        <StageOverrideDialog
+          title={`${draft.name} · ${draft.rooms.find((r) => r.id === overrideRoom)?.name ?? ""}`}
+          unchecked={unansweredItems(openRunFor(checklistRuns, draft.id, overrideRoom, draft.rooms.find((r) => r.id === overrideRoom)?.state ?? "")).map((item) => item.text)}
+          onClose={() => setOverrideRoom(null)}
+          onConfirm={(reason) => {
+            const room = draft.rooms.find((r) => r.id === overrideRoom);
+            if (!room) return;
+            const i = PIPELINE.indexOf(room.state);
+            const next = room.state === "Adjustment" ? room.returnState ?? "Discovery" : PIPELINE[i + 1] ?? "Complete";
+            onOverrideMove(room.id, next, reason);
+            setOverrideRoom(null);
+          }}
+        />
+      )}
 
       {canEdit && (
         <div className="mt-4 flex gap-2">

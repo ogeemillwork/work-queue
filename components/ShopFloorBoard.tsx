@@ -1,18 +1,28 @@
 "use client";
 
+import { useState } from "react";
 import { JOB_STATES, Job, JobState } from "@/lib/types";
+import { ChecklistRun, openRunFor, runProgress } from "@/lib/stageChecklists";
+import StageChecklist from "./StageChecklist";
 
 export default function ShopFloorBoard({
   jobs,
   canEdit,
+  checklistRuns,
+  canAnswer,
+  onAnswerChecklist,
   onOpenRoom,
   onAdvance,
 }: {
   jobs: Job[];
   canEdit: boolean;
+  checklistRuns: ChecklistRun[];
+  canAnswer: boolean;
+  onAnswerChecklist: (itemId: string, answer: "yes" | "no" | "na", note: string) => void;
   onOpenRoom: (jobId: string, roomId: string) => void;
   onAdvance: (jobId: string, roomId: string) => void;
 }) {
+  const [openChecklist, setOpenChecklist] = useState<string | null>(null);
   const rooms = jobs.flatMap((job) => job.rooms.map((room) => ({ job, room })));
   const stages = JOB_STATES.filter((state) => rooms.some(({ room }) => room.state === state));
 
@@ -31,12 +41,27 @@ export default function ShopFloorBoard({
               <h2 className="px-2 py-2 text-[13px] font-semibold">
                 {stage} <span className="tabular-nums text-muted">{col.length}</span>
               </h2>
-              {col.map(({ job, room }) => (
+              {col.map(({ job, room }) => {
+                const run = openRunFor(checklistRuns, job.id, room.id, room.state);
+                const progress = runProgress(run);
+                return (
                 <article key={room.id} className="mb-2 rounded-[14px] bg-white p-3 shadow-card ring-1 ring-black/[0.06]">
                   <button type="button" className="w-full text-left" onClick={() => onOpenRoom(job.id, room.id)}>
                     <div className="text-[15px] font-semibold">{room.name}</div>
                     <div className="text-[13px] text-muted">{job.name}</div>
                   </button>
+                  {run && progress.total > 0 && (
+                    <button
+                      type="button"
+                      className="mt-2 min-h-[44px] w-full rounded-full bg-panel2 text-[13px] font-semibold"
+                      onClick={() => setOpenChecklist(openChecklist === room.id ? null : room.id)}
+                    >
+                      Checklist {progress.done} of {progress.total}
+                    </button>
+                  )}
+                  {openChecklist === room.id && (
+                    <StageChecklist run={run} canAnswer={canAnswer} onAnswer={onAnswerChecklist} />
+                  )}
                   {canEdit && room.state !== "Complete" && (
                     <button
                       type="button"
@@ -47,7 +72,8 @@ export default function ShopFloorBoard({
                     </button>
                   )}
                 </article>
-              ))}
+                );
+              })}
             </section>
           );
         })}

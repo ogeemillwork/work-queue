@@ -26,13 +26,17 @@ function Empty() {
 export default function SimpleToday({
   jobs,
   botsNeedYou,
+  blockedOrMissed,
   onOpenJob,
   onOpenBots,
+  onOpenBlocked,
 }: {
   jobs: Job[];
   botsNeedYou: number;
+  blockedOrMissed: number | null;
   onOpenJob: (jobId: string, hash?: string) => void;
   onOpenBots: () => void;
+  onOpenBlocked: () => void;
 }) {
   const today = isoDate();
   const week = addDays(7);
@@ -95,6 +99,20 @@ export default function SimpleToday({
         </span>
         <span className="text-[18px] text-muted">›</span>
       </button>
+
+      {blockedOrMissed !== null && (
+        <button
+          type="button"
+          onClick={onOpenBlocked}
+          className="mt-2 flex min-h-[56px] w-full items-center justify-between rounded-[16px] bg-white px-4 py-3 text-left shadow-card ring-1 ring-black/[0.06]"
+        >
+          <span>
+            <span className="block text-[15px] font-semibold">Blocked or missed ({blockedOrMissed})</span>
+            <span className="text-[13px] text-muted">Held rooms, overrides, and No or N/A answers</span>
+          </span>
+          <span className="text-[18px] text-muted">›</span>
+        </button>
+      )}
 
       <Section title="Overdue & due this week">
         {dueRows.length === 0 && <Empty />}

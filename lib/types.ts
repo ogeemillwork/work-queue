@@ -16,9 +16,10 @@ export type JobState =
   | "FAB"
   | "Cut"
   | "Assembly"
-  | "Shipping"
+  | "Finish"
   | "Pack"
   | "Check Staging"
+  | "Shipping"
   | "Delivered"
   | "Installation"
   | "Finish Coordination"
@@ -40,9 +41,10 @@ export const JOB_STATES: JobState[] = [
   "FAB",
   "Cut",
   "Assembly",
-  "Shipping",
+  "Finish",
   "Pack",
   "Check Staging",
+  "Shipping",
   "Delivered",
   "Installation",
   "Finish Coordination",

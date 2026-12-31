@@ -254,6 +254,9 @@ export async function PATCH(req: NextRequest) {
 
   job = autoArchive(previous, advanceJob(syncMaterials(job), templates, changedBy));
   const saveError = await saveJob(supabase, previous, job);
+  if (saveError && /checklist incomplete/i.test(saveError)) {
+    return NextResponse.json({ error: "Checklist incomplete" }, { status: 409 });
+  }
   if (saveError) return NextResponse.json({ error: saveError }, { status: 500 });
   return NextResponse.json({ ok: true, job });
 }

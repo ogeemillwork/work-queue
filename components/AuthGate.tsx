@@ -14,7 +14,7 @@ export default function AuthGate({
   traveler,
 }: {
   jobId?: string;
-  view?: "archive";
+  view?: "archive" | "blocked";
   station?: { jobId: string; roomId: string };
   traveler?: { jobId: string; roomId: string };
 } = {}) {

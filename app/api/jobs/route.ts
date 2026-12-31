@@ -39,6 +39,9 @@ export async function PUT(req: NextRequest) {
   }
   const row = jobBaseRow(job);
   let { error } = await supabase.from("jobs").upsert(jobExtendedRow(job));
+  if (error && /checklist incomplete/i.test(error.message)) {
+    return NextResponse.json({ error: "Checklist incomplete" }, { status: 409 });
+  }
   if (error && /client_phone|client_email|state|rooms|archived|blocker|approvals|activity/.test(error.message)) {
     // newer columns not migrated yet — save the rest of the job
     ({ error } = await supabase.from("jobs").upsert({
@@ -51,8 +54,11 @@ export async function PUT(req: NextRequest) {
       archived_at: job.archivedAt ?? "",
     }));
   }
-  if (error && /client_phone|client_email|state|rooms|archived/.test(error.message)) {
+  if (error && /client_phone|client_email|state|rooms|archived/.test(error.message) && !/checklist incomplete/i.test(error.message)) {
     ({ error } = await supabase.from("jobs").upsert(row));
+  }
+  if (error && /checklist incomplete/i.test(error.message)) {
+    return NextResponse.json({ error: "Checklist incomplete" }, { status: 409 });
   }
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   try {

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { BoardAuth, BoardData, BlockerCategory, Job, Priority, StateTemplate, Status, Subtask } from "@/lib/types";
-import { advanceJob, advanceRoom, autoArchive, newRoom } from "@/lib/rooms";
+import { advanceJob, advanceRoom, autoArchive, newRoom, setRoomState } from "@/lib/rooms";
 import { applyJobStatus, applySubtaskStatus, openBlocker } from "@/lib/blockers";
 import { missingParts, syncMaterials } from "@/lib/materials";
 import { stalledRooms } from "@/lib/aging";
@@ -35,6 +35,22 @@ import StationView from "./StationView";
 import TemplatesDialog from "./TemplatesDialog";
 import TravelerView from "./TravelerView";
 import JobDialog from "./JobDialog";
+import BlockedOrMissedView, { blockedOrMissedCount } from "./BlockedOrMissedView";
+import StageChecklistsDialog from "./StageChecklistsDialog";
+import {
+  ChecklistEvent,
+  ChecklistRun,
+  ChecklistTemplate,
+  SAMPLE_PREVIEW_TEMPLATES,
+  gatedStages,
+  loadLocalChecklists,
+  missingRelation,
+  normalizeTemplate,
+  openRunFor,
+  roomHeld,
+  saveLocalChecklists,
+  unansweredItems,
+} from "@/lib/stageChecklists";
 
 function newJob(employees: string[], templates: StateTemplate[], priority: Priority = "Medium"): Job {
   const main = newRoom("Main", templates);
@@ -70,7 +86,7 @@ export default function Board({
 }: {
   auth: BoardAuth | null;
   jobId?: string;
-  view?: "archive";
+  view?: "archive" | "blocked";
   station?: { jobId: string; roomId: string };
   traveler?: { jobId: string; roomId: string };
 }) {
@@ -104,6 +120,12 @@ export default function Board({
   const [botCrew, setBotCrew] = useState<BotCrew[]>(DEFAULT_BOT_CREW);
   const [botCards, setBotCards] = useState<BotCard[]>(DEFAULT_BOT_CARDS);
   const [botsFocusNeeds, setBotsFocusNeeds] = useState(false);
+  const [checklistReady, setChecklistReady] = useState(false);
+  const [checklistTemplates, setChecklistTemplates] = useState<ChecklistTemplate[]>(SAMPLE_PREVIEW_TEMPLATES);
+  const [checklistRuns, setChecklistRuns] = useState<ChecklistRun[]>([]);
+  const [checklistEvents, setChecklistEvents] = useState<ChecklistEvent[]>([]);
+  const [showChecklists, setShowChecklists] = useState(false);
+  const [showBlockedHistory, setShowBlockedHistory] = useState(false);
   const [quickAdd, setQuickAdd] = useState(false);
   const [summaryFilter, setSummaryFilter] = useState<"all" | "blocked" | "aging" | "missing">("all");
   const [inspector, setInspector] = useState<{ jobId: string; roomId?: string } | null>(null);
@@ -328,6 +350,77 @@ export default function Board({
     };
   }, [dbMode]);
 
+  useEffect(() => {
+    let cancelled = false;
+    async function loadChecklists() {
+      if (!dbMode) {
+        const local = loadLocalChecklists();
+        if (!cancelled) {
+          setChecklistReady(true);
+          setChecklistTemplates(local.templates);
+          setChecklistRuns(local.runs);
+          setChecklistEvents(local.events);
+        }
+        return;
+      }
+      const sb = getSupabaseBrowser();
+      if (!sb) return;
+      const [templatesRes, runsRes, itemsRes, eventsRes] = await Promise.all([
+        sb.from("stage_checklists").select("*"),
+        sb.from("stage_checklist_runs").select("*"),
+        sb.from("stage_checklist_items").select("*"),
+        sb.from("stage_checklist_events").select("*").order("created_at", { ascending: false }),
+      ]);
+      if (cancelled) return;
+      if (templatesRes.error && missingRelation(templatesRes.error.message)) {
+        setChecklistReady(false);
+        setChecklistRuns([]);
+        setChecklistEvents([]);
+        return;
+      }
+      if (templatesRes.error) {
+        setChecklistReady(false);
+        return;
+      }
+      const items = itemsRes.data ?? [];
+      setChecklistReady(true);
+      setChecklistTemplates((templatesRes.data ?? []).map((row) => normalizeTemplate(row as Record<string, unknown>)));
+      setChecklistRuns(
+        (runsRes.data ?? []).map((run) => ({
+          ...(run as ChecklistRun),
+          items: items
+            .filter((item) => item.run_id === run.id)
+            .map((item) => ({
+              id: String(item.id),
+              run_id: String(item.run_id),
+              template_item_id: String(item.template_item_id),
+              text: String(item.text),
+              sort: Number(item.sort ?? 0),
+              answer: item.answer,
+              note: item.note ?? null,
+              answered_by: item.answered_by ?? null,
+              answered_email: item.answered_email ?? null,
+              answered_at: item.answered_at ?? null,
+            })),
+        }))
+      );
+      setChecklistEvents((eventsRes.data ?? []) as ChecklistEvent[]);
+    }
+    loadChecklists();
+    const poll = setInterval(loadChecklists, 30_000);
+    const sb = dbMode ? getSupabaseBrowser() : null;
+    const channel = sb
+      ?.channel("stage-checklists")
+      .on("postgres_changes", { event: "*", schema: "public", table: "stage_checklist_runs" }, loadChecklists)
+      .on("postgres_changes", { event: "*", schema: "public", table: "stage_checklist_items" }, loadChecklists)
+      .subscribe();
+    return () => {
+      cancelled = true;
+      clearInterval(poll);
+      if (channel) sb?.removeChannel(channel);
+    };
+  }, [dbMode]);
+
   if (!data) return null;
 
   function update(next: BoardData) {
@@ -345,7 +438,15 @@ export default function Board({
       method: "PUT",
       headers: { "Content-Type": "application/json", ...authHeaders() },
       body: JSON.stringify(job),
-    }).catch(console.error);
+    })
+      .then(async (res) => {
+        if (res.status === 409) {
+          const body = await res.json().catch(() => ({}));
+          alert(body.error || "Checklist incomplete");
+          loadBoard();
+        }
+      })
+      .catch(console.error);
   }
 
   function matches(j: Job) {
@@ -371,7 +472,11 @@ export default function Board({
     const who = auth?.email || "Shop";
     if (next.status === "Blocked" && !next.blocker) next = applyJobStatus(next, "Blocked", openBlocker("Other"), who);
     if (previous?.status === "Blocked" && next.status !== "Blocked") next = applyJobStatus(next, next.status, undefined, who);
-    return autoArchive(previous, advanceJob(next, data?.templates ?? [], who));
+    const gated = checklistReady ? gatedStages(checklistTemplates) : new Set<string>();
+    return autoArchive(
+      previous,
+      advanceJob(next, data?.templates ?? [], who, (room) => roomHeld(checklistRuns, next.id, room.id, room.state), gated)
+    );
   }
 
   function setArchived(id: string, archived: boolean) {
@@ -460,6 +565,49 @@ export default function Board({
     }
     update({ ...data, jobs, clients });
     persistJob(job);
+    if (!dbMode && checklistReady) {
+      const previous = data.jobs.find((j) => j.id === job.id);
+      let runs = [...checklistRuns];
+      for (const room of job.rooms) {
+        const before = previous?.rooms.find((r) => r.id === room.id);
+        if (before?.state === room.state) continue;
+        runs = runs.map((run) =>
+          run.job_id === job.id && run.room_id === room.id && run.status === "open"
+            ? { ...run, status: unansweredItems(run).length ? "overridden" : "completed", closed_at: new Date().toISOString() }
+            : run
+        );
+        const template = checklistTemplates.find((t) => t.stage === room.state && t.active && t.items.length > 0);
+        if (template) {
+          const runId = `run-${room.id}-${Date.now()}`;
+          runs.push({
+            id: runId,
+            job_id: job.id,
+            room_id: room.id,
+            job_name: job.name,
+            room_name: room.name,
+            stage: room.state,
+            template_id: template.id,
+            template_version: template.version,
+            status: "open",
+            entered_at: new Date().toISOString(),
+            closed_at: null,
+            items: template.items.map((item) => ({
+              id: `${runId}-${item.id}`,
+              run_id: runId,
+              template_item_id: item.id,
+              text: item.text,
+              sort: item.sort,
+              answer: "unanswered",
+              note: null,
+              answered_by: null,
+              answered_email: null,
+              answered_at: null,
+            })),
+          });
+        }
+      }
+      persistLocalChecklists(checklistTemplates, runs, checklistEvents);
+    }
     setEditing(null);
   }
 
@@ -597,6 +745,9 @@ export default function Board({
   const canEdit = showAdminUi || !auth;
   const home = jobId === undefined && !station && !traveler;
   const showingArchive = home && (view === "archive" || primaryView === "archive");
+  const showingBlocked = home && view === "blocked";
+  const canAnswerChecklist = !!auth || !dbMode;
+  const canMoveRooms = canEdit || canAnswerChecklist;
 
   const queueJobs = activeJobs.filter(matches).filter((j) => {
     if (summaryFilter === "blocked") {
@@ -629,6 +780,65 @@ export default function Board({
     }
     setPrimaryView(next);
     if (view === "archive" || jobId) router.push("/");
+  }
+
+  function persistLocalChecklists(templates: ChecklistTemplate[], runs: ChecklistRun[], events: ChecklistEvent[]) {
+    setChecklistTemplates(templates);
+    setChecklistRuns(runs);
+    setChecklistEvents(events);
+    if (!dbMode) saveLocalChecklists({ templates, runs, events });
+  }
+
+  function answerChecklist(itemId: string, answer: "yes" | "no" | "na", note: string) {
+    const now = new Date().toISOString();
+    const runs = checklistRuns.map((run) => ({
+      ...run,
+      items: run.items.map((item) =>
+        item.id === itemId
+          ? { ...item, answer, note: note || null, answered_email: auth?.email || "preview@local", answered_at: now }
+          : item
+      ),
+    }));
+    persistLocalChecklists(checklistTemplates, runs, checklistEvents);
+    if (!dbMode) return;
+    getSupabaseBrowser()
+      ?.rpc("stage_checklist_answer", { p_item_id: itemId, p_answer: answer, p_note: note || null })
+      .then(({ error }) => {
+        if (error) alert(error.message);
+      });
+  }
+
+  function saveChecklistTemplate(template: ChecklistTemplate) {
+    const templates = checklistTemplates.map((row) => (row.key === template.key ? { ...template, version: row.version + 1 } : row));
+    persistLocalChecklists(templates, checklistRuns, checklistEvents);
+    if (!dbMode) return;
+    getSupabaseBrowser()
+      ?.from("stage_checklists")
+      .update({ items: template.items, name: template.name, version: template.version + 1, updated_at: new Date().toISOString(), updated_by: auth?.email || "admin" })
+      .eq("key", template.key)
+      .then(({ error }) => error && alert(error.message));
+  }
+
+  function reviewChecklistEvent(eventId: string) {
+    const events = checklistEvents.map((event) =>
+      event.id === eventId ? { ...event, reviewed_at: new Date().toISOString(), reviewed_by: auth?.email || "admin" } : event
+    );
+    persistLocalChecklists(checklistTemplates, checklistRuns, events);
+    if (!dbMode) return;
+    getSupabaseBrowser()
+      ?.rpc("stage_checklist_review", { p_event_id: eventId })
+      .then(({ error }) => error && alert(error.message));
+  }
+
+  function tryAdvanceRoom(job: Job, roomId: string) {
+    const room = job.rooms.find((r) => r.id === roomId);
+    if (!room) return;
+    if (checklistReady && roomHeld(checklistRuns, job.id, roomId, room.state)) {
+      const run = openRunFor(checklistRuns, job.id, roomId, room.state);
+      alert(`Checklist incomplete: ${unansweredItems(run).length} items left`);
+      return;
+    }
+    saveJob(advanceRoom(job, roomId, data?.templates ?? [], auth?.email || "Shop"), false);
   }
 
   function patchBotCard(id: string, patch: Partial<BotCard>) {
@@ -700,6 +910,12 @@ export default function Board({
                   {canEdit && (
                     <button className="w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => { setShowTemplates(true); setMenuOpen(false); }}>Task templates</button>
                   )}
+                  {(showAdminUi || !auth) && (
+                    <button className="w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => { setShowChecklists(true); setMenuOpen(false); }}>Stage checklists</button>
+                  )}
+                  {(showAdminUi || !auth) && (
+                    <button className="w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => { setMenuOpen(false); router.push("/blocked-or-missed"); }}>Blocked or missed</button>
+                  )}
                   {showAdminUi && auth && (
                     <button className="w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => { setShowApprovals(true); setMenuOpen(false); }}>Approvals</button>
                   )}
@@ -722,6 +938,9 @@ export default function Board({
           canEdit={true}
           changedBy={auth?.email || "Shop"}
           onSave={(job) => saveJob(job, false)}
+          checklistRuns={checklistRuns}
+          canAnswer={canAnswerChecklist}
+          onAnswerChecklist={answerChecklist}
         />
       )}
 
@@ -733,6 +952,52 @@ export default function Board({
         <JobFolder
           job={data.jobs.find((j) => j.id === jobId)}
           canEdit={canEdit}
+          canMove={canMoveRooms}
+          canAnswer={canAnswerChecklist}
+          canOverride={showAdminUi || !auth}
+          checklistRuns={checklistRuns}
+          onAnswerChecklist={answerChecklist}
+          onOverrideMove={(roomId, toState, reason) => {
+            const job = data.jobs.find((j) => j.id === jobId);
+            if (!job) return;
+            const run = openRunFor(checklistRuns, job.id, roomId, job.rooms.find((r) => r.id === roomId)?.state ?? "");
+            const events = [
+              {
+                id: `evt-${Date.now()}`,
+                kind: "override",
+                job_id: job.id,
+                room_id: roomId,
+                job_name: job.name,
+                room_name: job.rooms.find((r) => r.id === roomId)?.name ?? "",
+                stage: job.rooms.find((r) => r.id === roomId)?.state ?? "",
+                to_stage: toState,
+                reason,
+                detail: { unchecked: unansweredItems(run).map((item) => item.text) },
+                actor_email: auth?.email || "preview@local",
+                created_at: new Date().toISOString(),
+                reviewed_at: null,
+                reviewed_by: null,
+              },
+              ...checklistEvents,
+            ];
+            persistLocalChecklists(checklistTemplates, checklistRuns, events);
+            if (dbMode) {
+              getSupabaseBrowser()
+                ?.rpc("stage_checklist_override_move", {
+                  p_job_id: job.id,
+                  p_room_id: roomId,
+                  p_to_state: toState,
+                  p_reason: reason,
+                })
+                .then(({ error }) => {
+                  if (error) alert(error.message);
+                  else loadBoard();
+                });
+              return;
+            }
+            saveJob(setRoomState(job, roomId, toState, data.templates, auth?.email || "Shop"), false);
+          }}
+          roomBlocked={(roomId, stage) => checklistReady && roomHeld(checklistRuns, jobId, roomId, stage)}
           templates={data.templates}
           employees={data.employees}
           onSave={(job) => saveJob(job, false)}
@@ -744,19 +1009,21 @@ export default function Board({
         />
       )}
 
-      {home && !showingArchive && primaryView === "today" && (
+      {home && !showingArchive && !showingBlocked && primaryView === "today" && (
         <SimpleToday
           jobs={activeJobs}
           botsNeedYou={needsAndrewCount(botCards)}
+          blockedOrMissed={(showAdminUi || !auth) ? blockedOrMissedCount(checklistRuns, checklistEvents) : null}
           onOpenJob={(id, hash) => router.push(`/job/${encodeURIComponent(id)}${hash ? `#${hash}` : ""}`)}
           onOpenBots={() => {
             setBotsFocusNeeds(true);
             openPrimary("bots");
           }}
+          onOpenBlocked={() => router.push("/blocked-or-missed")}
         />
       )}
 
-      {home && !showingArchive && primaryView === "jobs" && (
+      {home && !showingArchive && !showingBlocked && primaryView === "jobs" && (
         <JobsList
           jobs={activeJobs}
           archivedCount={archivedJobs.length}
@@ -765,20 +1032,23 @@ export default function Board({
         />
       )}
 
-      {home && !showingArchive && primaryView === "shop" && (
+      {home && !showingArchive && !showingBlocked && primaryView === "shop" && (
         <ShopFloorBoard
           jobs={activeJobs}
-          canEdit={canEdit}
+          canEdit={canMoveRooms}
+          checklistRuns={checklistRuns}
+          canAnswer={canAnswerChecklist}
+          onAnswerChecklist={answerChecklist}
           onOpenRoom={(id, roomId) => router.push(`/job/${encodeURIComponent(id)}#room-${encodeURIComponent(roomId)}`)}
           onAdvance={(id, roomId) => {
             const job = data.jobs.find((j) => j.id === id);
             if (!job) return;
-            saveJob(advanceRoom(job, roomId, data.templates, auth?.email || "Shop"), false);
+            tryAdvanceRoom(job, roomId);
           }}
         />
       )}
 
-      {home && !showingArchive && primaryView === "bots" && (
+      {home && !showingArchive && !showingBlocked && primaryView === "bots" && (
         <BotBoard
           crew={botCrew}
           cards={botCards}
@@ -792,6 +1062,19 @@ export default function Board({
 
       {showingArchive && !station && !traveler && jobId === undefined && (
         <ArchivePage jobs={archivedJobs} canEdit={canEdit} onRestore={(id) => setArchived(id, false)} />
+      )}
+
+      {showingBlocked && (showAdminUi || !auth) && (
+        <BlockedOrMissedView
+          runs={checklistRuns}
+          events={checklistEvents}
+          showHistory={showBlockedHistory}
+          onToggleHistory={() => setShowBlockedHistory((v) => !v)}
+          onReview={reviewChecklistEvent}
+        />
+      )}
+      {showingBlocked && auth && !showAdminUi && (
+        <p className="p-6 text-[14px] text-muted">Blocked or missed is available to admins.</p>
       )}
 
       {!station && !traveler && (
@@ -858,6 +1141,14 @@ export default function Board({
       )}
 
       {showApprovals && auth && <ApprovalsDialog selfId={auth.userId} onClose={() => setShowApprovals(false)} />}
+
+      {showChecklists && (
+        <StageChecklistsDialog
+          templates={checklistTemplates}
+          onSave={saveChecklistTemplate}
+          onClose={() => setShowChecklists(false)}
+        />
+      )}
 
       {showTemplates && (
         <TemplatesDialog

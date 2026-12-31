@@ -7,7 +7,7 @@ const FILTERS = ["All", "Pre-production", "In shop", "Install", "Leads & admin"]
 type Filter = (typeof FILTERS)[number];
 
 const PREPROD: JobState[] = ["Engineering", "Approval", "Procurement", "Pre-Production", "Final Dimensions", "Design"];
-const SHOP: JobState[] = ["Production", "FAB", "Cut", "Assembly", "Shipping", "Pack", "Check Staging", "Finish Coordination"];
+const SHOP: JobState[] = ["Production", "FAB", "Cut", "Assembly", "Finish", "Pack", "Check Staging", "Shipping", "Finish Coordination"];
 const INSTALL: JobState[] = ["Delivered", "Installation", "Closeout", "Adjustment"];
 const LEADS: JobState[] = ["Discovery", "Estimate", "Payment"];
 
