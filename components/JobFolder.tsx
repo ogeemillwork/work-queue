@@ -10,6 +10,7 @@ import { Job, JobState, PIPELINE, StateTemplate } from "@/lib/types";
 import { ChecklistRun, openRunFor } from "@/lib/stageChecklists";
 import StageChecklist from "./StageChecklist";
 import StageOverrideDialog from "./StageOverrideDialog";
+import FadeIn from "./FadeIn";
 import StageTrack from "./StageTrack";
 import { unansweredItems } from "@/lib/stageChecklists";
 
@@ -92,6 +93,7 @@ export default function JobFolder({
     .slice(0, 3);
 
   return (
+    <FadeIn>
     <div className="mx-auto max-w-[760px] px-4 pb-[calc(160px+env(safe-area-inset-bottom))] pt-4">
       <Link href="/" className="inline-flex min-h-[44px] items-center text-[13px] font-semibold text-accent">← Jobs</Link>
 
@@ -135,7 +137,7 @@ export default function JobFolder({
         {draft.rooms.map((room) => {
           const gate = defaultGate(room);
           return (
-            <article key={room.id} id={`room-${room.id}`} className="mb-3 rounded-[16px] bg-panel2 p-3">
+            <article key={`${room.id}-${room.state}`} id={`room-${room.id}`} className="stage-move mb-3 rounded-[16px] bg-panel2 p-3">
               <div className="flex items-start justify-between gap-2">
                 {canEdit ? (
                   <input
@@ -153,7 +155,7 @@ export default function JobFolder({
                   {room.state !== "Complete" && (
                     <button
                       type="button"
-                      className="min-h-[44px] w-full rounded-full bg-accent text-[14px] font-semibold text-white disabled:opacity-50"
+                      className="pressable min-h-[44px] w-full rounded-full bg-accent text-[14px] font-semibold text-white disabled:opacity-50"
                       disabled={roomBlocked(room.id, room.state)}
                       onClick={() => {
                         if (roomBlocked(room.id, room.state)) return;
@@ -400,6 +402,7 @@ export default function JobFolder({
         </div>
       )}
     </div>
+    </FadeIn>
   );
 }
 

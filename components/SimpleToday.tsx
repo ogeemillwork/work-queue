@@ -3,6 +3,8 @@
 import { missingParts } from "@/lib/materials";
 import { stalledRooms } from "@/lib/aging";
 import { Job, Subtask } from "@/lib/types";
+import CountUp from "./CountUp";
+import FadeIn from "./FadeIn";
 
 function isoDate(d = new Date()): string {
   return d.toISOString().slice(0, 10);
@@ -73,25 +75,35 @@ export default function SimpleToday({
 
   return (
     <div className="mx-auto max-w-[760px] px-4 py-5">
-      <h1 className="text-[28px] font-semibold tracking-[-0.03em]">Today</h1>
-      <p className="mt-1 text-[14px] text-muted">What needs you, in order.</p>
-
-      <div className="mt-4 grid grid-cols-2 gap-2">
-        <div className="rounded-[16px] bg-white px-4 py-3 shadow-card ring-1 ring-black/[0.06]">
-          <div className="text-[12px] text-muted">Aging rooms</div>
-          <div className="text-[24px] font-semibold tabular-nums">{aging}</div>
+      <FadeIn>
+        <div className="today-spotlight">
+          <h1 className="text-[28px] font-semibold tracking-[-0.03em]">Today</h1>
+          <p className="mt-1 text-[14px] text-muted">What needs you, in order.</p>
         </div>
-        <div className="rounded-[16px] bg-white px-4 py-3 shadow-card ring-1 ring-black/[0.06]">
+      </FadeIn>
+
+      <FadeIn delay={40}>
+      <div className="mt-4 grid grid-cols-2 gap-2">
+        <div className="pressable rounded-[16px] bg-white px-4 py-3 shadow-card ring-1 ring-black/[0.06]">
+          <div className="text-[12px] text-muted">Aging rooms</div>
+          <div className="text-[24px] font-semibold">
+            <CountUp to={aging} />
+          </div>
+        </div>
+        <div className="pressable rounded-[16px] bg-white px-4 py-3 shadow-card ring-1 ring-black/[0.06]">
           <div className="text-[12px] text-muted">Materials to watch</div>
-          <div className="text-[24px] font-semibold tabular-nums">{missing}</div>
+          <div className="text-[24px] font-semibold">
+            <CountUp to={missing} />
+          </div>
           <div className="text-[12px] text-muted">{waitingJobs} jobs not ready</div>
         </div>
       </div>
+      </FadeIn>
 
       <button
         type="button"
         onClick={onOpenBots}
-        className="mt-2 flex min-h-[56px] w-full items-center justify-between rounded-[16px] bg-white px-4 py-3 text-left shadow-card ring-1 ring-black/[0.06]"
+        className="pressable mt-2 flex min-h-[56px] w-full items-center justify-between rounded-[16px] bg-white px-4 py-3 text-left shadow-card ring-1 ring-black/[0.06]"
       >
         <span>
           <span className="block text-[15px] font-semibold">Bots need you ({botsNeedYou})</span>
@@ -104,7 +116,7 @@ export default function SimpleToday({
         <button
           type="button"
           onClick={onOpenBlocked}
-          className="mt-2 flex min-h-[56px] w-full items-center justify-between rounded-[16px] bg-white px-4 py-3 text-left shadow-card ring-1 ring-black/[0.06]"
+          className="pressable mt-2 flex min-h-[56px] w-full items-center justify-between rounded-[16px] bg-white px-4 py-3 text-left shadow-card ring-1 ring-black/[0.06]"
         >
           <span>
             <span className="block text-[15px] font-semibold">Blocked or missed ({blockedOrMissed})</span>
@@ -114,6 +126,7 @@ export default function SimpleToday({
         </button>
       )}
 
+      <FadeIn delay={80}>
       <Section title="Overdue & due this week">
         {dueRows.length === 0 && <Empty />}
         {dueRows.map((row) => (
@@ -156,6 +169,7 @@ export default function SimpleToday({
           />
         ))}
       </Section>
+      </FadeIn>
     </div>
   );
 }
@@ -181,7 +195,7 @@ function Row({
   onClick: () => void;
 }) {
   return (
-    <button type="button" onClick={onClick} className="flex min-h-[56px] w-full flex-col justify-center border-b border-black/[0.06] px-4 py-3 text-left last:border-0">
+    <button type="button" onClick={onClick} className="pressable flex min-h-[56px] w-full flex-col justify-center border-b border-black/[0.06] px-4 py-3 text-left last:border-0">
       <span className="text-[15px] font-semibold">{title}</span>
       <span className={`text-[13px] ${alert ? "font-semibold text-[#D70015]" : "text-muted"}`}>{meta}</span>
     </button>

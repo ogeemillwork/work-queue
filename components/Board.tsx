@@ -34,6 +34,7 @@ import {
 import StationView from "./StationView";
 import TemplatesDialog from "./TemplatesDialog";
 import TravelerView from "./TravelerView";
+import BoardSkeleton from "./BoardSkeleton";
 import JobDialog from "./JobDialog";
 import BlockedOrMissedView, { blockedOrMissedCount } from "./BlockedOrMissedView";
 import StageChecklistsDialog from "./StageChecklistsDialog";
@@ -421,7 +422,7 @@ export default function Board({
     };
   }, [dbMode]);
 
-  if (!data) return null;
+  if (!data) return <BoardSkeleton />;
 
   function update(next: BoardData) {
     setData(next);

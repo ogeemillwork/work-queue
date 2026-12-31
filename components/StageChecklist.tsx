@@ -59,8 +59,8 @@ function ChecklistItem({
             type="button"
             disabled={!canAnswer}
             aria-pressed={item.answer === value}
-            className={`min-h-[44px] rounded-full text-[13px] font-semibold ${
-              item.answer === value ? "bg-ink text-white" : "bg-white text-ink ring-1 ring-black/[0.06]"
+            className={`pressable min-h-[44px] rounded-full text-[13px] font-semibold ${
+              item.answer === value ? "tick-pop bg-ink text-white" : "bg-white text-ink ring-1 ring-black/[0.06]"
             }`}
             onClick={() => onAnswer(item.id, value, item.note ?? "")}
           >

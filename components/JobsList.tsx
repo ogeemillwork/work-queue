@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { Job, JobState } from "@/lib/types";
+import FadeIn from "./FadeIn";
 
 const FILTERS = ["All", "Pre-production", "In shop", "Install", "Leads & admin"] as const;
 type Filter = (typeof FILTERS)[number];
@@ -42,6 +43,7 @@ export default function JobsList({
   }, [jobs, query, filter]);
 
   return (
+    <FadeIn>
     <div className="mx-auto max-w-[760px] px-4 py-5">
       <h1 className="text-[28px] font-semibold tracking-[-0.03em]">Jobs</h1>
       <input
@@ -56,7 +58,7 @@ export default function JobsList({
           <button
             key={item}
             type="button"
-            className={`shrink-0 rounded-full px-3 py-2 text-[13px] font-semibold ${
+            className={`pressable shrink-0 rounded-full px-3 py-2 text-[13px] font-semibold ${
               filter === item ? "bg-ink text-white" : "bg-white text-ink ring-1 ring-black/[0.06]"
             }`}
             onClick={() => setFilter(item)}
@@ -74,7 +76,7 @@ export default function JobsList({
             <button
               key={job.id}
               type="button"
-              className="flex min-h-[72px] w-full flex-col justify-center border-b border-black/[0.06] px-4 py-3 text-left last:border-0"
+              className="pressable flex min-h-[72px] w-full flex-col justify-center border-b border-black/[0.06] px-4 py-3 text-left last:border-0"
               onClick={() => onOpenJob(job.id)}
             >
               <div className="flex items-start justify-between gap-3">
@@ -107,5 +109,6 @@ export default function JobsList({
         Archive · {archivedCount}
       </button>
     </div>
+    </FadeIn>
   );
 }

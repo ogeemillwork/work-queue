@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { JOB_STATES, Job, JobState } from "@/lib/types";
 import { ChecklistRun, openRunFor, runProgress } from "@/lib/stageChecklists";
+import FadeIn from "./FadeIn";
 import StageChecklist from "./StageChecklist";
 
 export default function ShopFloorBoard({
@@ -27,6 +28,7 @@ export default function ShopFloorBoard({
   const stages = JOB_STATES.filter((state) => rooms.some(({ room }) => room.state === state));
 
   return (
+    <FadeIn>
     <div className="px-4 py-5">
       <div className="mx-auto max-w-[1280px]">
         <h1 className="text-[28px] font-semibold tracking-[-0.03em]">Shop Floor</h1>
@@ -45,7 +47,7 @@ export default function ShopFloorBoard({
                 const run = openRunFor(checklistRuns, job.id, room.id, room.state);
                 const progress = runProgress(run);
                 return (
-                <article key={room.id} className="mb-2 rounded-[14px] bg-white p-3 shadow-card ring-1 ring-black/[0.06]">
+                <article key={`${room.id}-${room.state}`} className="stage-move pressable mb-2 rounded-[14px] bg-white p-3 shadow-card ring-1 ring-black/[0.06]">
                   <button type="button" className="w-full text-left" onClick={() => onOpenRoom(job.id, room.id)}>
                     <div className="text-[15px] font-semibold">{room.name}</div>
                     <div className="text-[13px] text-muted">{job.name}</div>
@@ -65,7 +67,7 @@ export default function ShopFloorBoard({
                   {canEdit && room.state !== "Complete" && (
                     <button
                       type="button"
-                      className="mt-2 min-h-[44px] w-full rounded-full bg-accent text-[13px] font-semibold text-white"
+                      className="pressable mt-2 min-h-[44px] w-full rounded-full bg-accent text-[13px] font-semibold text-white"
                       onClick={() => onAdvance(job.id, room.id)}
                     >
                       Move to next stage
@@ -79,5 +81,6 @@ export default function ShopFloorBoard({
         })}
       </div>
     </div>
+    </FadeIn>
   );
 }
