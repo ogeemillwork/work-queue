@@ -25,10 +25,14 @@ function Empty() {
 
 export default function SimpleToday({
   jobs,
+  botsNeedYou,
   onOpenJob,
+  onOpenBots,
 }: {
   jobs: Job[];
+  botsNeedYou: number;
   onOpenJob: (jobId: string, hash?: string) => void;
+  onOpenBots: () => void;
 }) {
   const today = isoDate();
   const week = addDays(7);
@@ -79,6 +83,18 @@ export default function SimpleToday({
           <div className="text-[12px] text-muted">{waitingJobs} jobs not ready</div>
         </div>
       </div>
+
+      <button
+        type="button"
+        onClick={onOpenBots}
+        className="mt-2 flex min-h-[56px] w-full items-center justify-between rounded-[16px] bg-white px-4 py-3 text-left shadow-card ring-1 ring-black/[0.06]"
+      >
+        <span>
+          <span className="block text-[15px] font-semibold">Bots need you ({botsNeedYou})</span>
+          <span className="text-[13px] text-muted">Approvals, choices, and sends waiting on you</span>
+        </span>
+        <span className="text-[18px] text-muted">›</span>
+      </button>
 
       <Section title="Overdue & due this week">
         {dueRows.length === 0 && <Empty />}

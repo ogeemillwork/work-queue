@@ -15,11 +15,22 @@ import ApprovalsDialog from "./ApprovalsDialog";
 import BlockerDialog from "./BlockerDialog";
 import ClientsDialog from "./ClientsDialog";
 import EmployeesDialog from "./EmployeesDialog";
+import BotBoard from "./BotBoard";
 import JobFolder from "./JobFolder";
 import JobsList from "./JobsList";
 import QuickAddSheet from "./QuickAddSheet";
 import ShopFloorBoard from "./ShopFloorBoard";
 import SimpleToday from "./SimpleToday";
+import {
+  BotCard,
+  BotCrew,
+  DEFAULT_BOT_CARDS,
+  DEFAULT_BOT_CREW,
+  loadLocalBotBoard,
+  needsAndrewCount,
+  normalizeBotCard,
+  saveLocalBotBoard,
+} from "@/lib/botBoard";
 import StationView from "./StationView";
 import TemplatesDialog from "./TemplatesDialog";
 import TravelerView from "./TravelerView";
@@ -87,9 +98,12 @@ export default function Board({
   const [editingSubtask, setEditingSubtask] = useState<{ jobId: string; subtaskId: string } | null>(null);
   const [shopTv, setShopTv] = useState(false);
   const [pendingBlock, setPendingBlock] = useState<{ jobId: string; subtaskId: string } | null>(null);
-  const [primaryView, setPrimaryView] = useState<"today" | "jobs" | "shop" | "archive">(
+  const [primaryView, setPrimaryView] = useState<"today" | "jobs" | "shop" | "bots" | "archive">(
     view === "archive" ? "archive" : "today"
   );
+  const [botCrew, setBotCrew] = useState<BotCrew[]>(DEFAULT_BOT_CREW);
+  const [botCards, setBotCards] = useState<BotCard[]>(DEFAULT_BOT_CARDS);
+  const [botsFocusNeeds, setBotsFocusNeeds] = useState(false);
   const [quickAdd, setQuickAdd] = useState(false);
   const [summaryFilter, setSummaryFilter] = useState<"all" | "blocked" | "aging" | "missing">("all");
   const [inspector, setInspector] = useState<{ jobId: string; roomId?: string } | null>(null);
@@ -265,6 +279,54 @@ export default function Board({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadBots() {
+      if (!dbMode) {
+        const local = loadLocalBotBoard();
+        if (!cancelled) {
+          setBotCrew(local.crew);
+          setBotCards(local.cards);
+        }
+        return;
+      }
+      const sb = getSupabaseBrowser();
+      if (!sb) return;
+      const [crewRes, cardRes] = await Promise.all([
+        sb.from("bot_crew").select("*").order("sort"),
+        sb.from("bot_cards").select("*").order("updated_at", { ascending: false }),
+      ]);
+      if (cancelled) return;
+      if (!crewRes.error && crewRes.data) {
+        setBotCrew(
+          crewRes.data.map((row) => ({
+            bot: String(row.bot ?? ""),
+            color: String(row.color ?? "#8E8E93"),
+            emoji: String(row.emoji ?? "•"),
+            description: String(row.description ?? ""),
+            sort: Number(row.sort ?? 999),
+          }))
+        );
+      }
+      if (!cardRes.error && cardRes.data) {
+        setBotCards(cardRes.data.map((row) => normalizeBotCard(row as Record<string, unknown>)));
+      }
+    }
+    loadBots();
+    const poll = setInterval(loadBots, 30_000);
+    const sb = dbMode ? getSupabaseBrowser() : null;
+    const channel = sb
+      ?.channel("bot-board")
+      .on("postgres_changes", { event: "*", schema: "public", table: "bot_cards" }, loadBots)
+      .on("postgres_changes", { event: "*", schema: "public", table: "bot_crew" }, loadBots)
+      .subscribe();
+    return () => {
+      cancelled = true;
+      clearInterval(poll);
+      if (channel) sb?.removeChannel(channel);
+    };
+  }, [dbMode]);
 
   if (!data) return null;
 
@@ -557,15 +619,39 @@ export default function Board({
     if (view !== "archive") router.push("/archive");
   }
 
-  function openPrimary(next: "today" | "jobs" | "shop" | "archive") {
+  function openPrimary(next: "today" | "jobs" | "shop" | "bots" | "archive") {
     setInspector(null);
     setShopTv(false);
+    if (next !== "bots") setBotsFocusNeeds(false);
     if (next === "archive") {
       openArchive();
       return;
     }
     setPrimaryView(next);
     if (view === "archive" || jobId) router.push("/");
+  }
+
+  function patchBotCard(id: string, patch: Partial<BotCard>) {
+    const next = botCards.map((card) => (card.id === id ? { ...card, ...patch } : card));
+    setBotCards(next);
+    if (!dbMode) {
+      saveLocalBotBoard(botCrew, next);
+      return;
+    }
+    const sb = getSupabaseBrowser();
+    const row = next.find((card) => card.id === id);
+    if (!sb || !row) return;
+    sb.from("bot_cards")
+      .update({
+        status: row.status,
+        needs: row.needs,
+        approved_at: row.approved_at,
+        approved_note: row.approved_note,
+        shipped_at: row.shipped_at,
+        updated_at: row.updated_at,
+      })
+      .eq("id", id)
+      .then(({ error }) => error && console.error(error));
   }
 
   return (
@@ -581,6 +667,7 @@ export default function Board({
               ["today", "Today"],
               ["jobs", "Jobs"],
               ["shop", "Shop Floor"],
+              ["bots", "Bots"],
             ] as const).map(([id, label]) => (
               <button
                 key={id}
@@ -658,7 +745,15 @@ export default function Board({
       )}
 
       {home && !showingArchive && primaryView === "today" && (
-        <SimpleToday jobs={activeJobs} onOpenJob={(id, hash) => router.push(`/job/${encodeURIComponent(id)}${hash ? `#${hash}` : ""}`)} />
+        <SimpleToday
+          jobs={activeJobs}
+          botsNeedYou={needsAndrewCount(botCards)}
+          onOpenJob={(id, hash) => router.push(`/job/${encodeURIComponent(id)}${hash ? `#${hash}` : ""}`)}
+          onOpenBots={() => {
+            setBotsFocusNeeds(true);
+            openPrimary("bots");
+          }}
+        />
       )}
 
       {home && !showingArchive && primaryView === "jobs" && (
@@ -683,6 +778,18 @@ export default function Board({
         />
       )}
 
+      {home && !showingArchive && primaryView === "bots" && (
+        <BotBoard
+          crew={botCrew}
+          cards={botCards}
+          jobs={activeJobs}
+          canEdit={canEdit}
+          focusStatus={botsFocusNeeds ? "needs_andrew" : null}
+          onOpenJob={(id) => router.push(`/job/${encodeURIComponent(id)}`)}
+          onPatch={patchBotCard}
+        />
+      )}
+
       {showingArchive && !station && !traveler && jobId === undefined && (
         <ArchivePage jobs={archivedJobs} canEdit={canEdit} onRestore={(id) => setArchived(id, false)} />
       )}
@@ -699,11 +806,12 @@ export default function Board({
       )}
 
       <nav className="mobile-tabbar fixed inset-x-0 bottom-0 z-30 border-t border-black/[0.06] bg-white/90 backdrop-blur-xl md:hidden">
-        <div className="grid grid-cols-3">
+        <div className="grid grid-cols-4">
           {([
             ["today", "Today"],
             ["jobs", "Jobs"],
             ["shop", "Shop Floor"],
+            ["bots", "Bots"],
           ] as const).map(([id, label]) => (
             <button
               key={id}

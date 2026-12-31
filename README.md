@@ -62,6 +62,13 @@ job-level blockers persist. Rooms already store stage history, room blockers,
 and pick lists in the existing `rooms` jsonb column. If the new columns are
 not migrated yet, `/api/jobs` still saves the rest of the job.
 
+## Bot Board API
+
+Assistant bots post kanban cards to `POST /api/bot-cards` and read them with
+`GET /api/bot-cards`. Auth is `Authorization: Bearer <token>` against hashes in
+`bot_board_tokens`. Apply `supabase/migrations/0019_bot_board.sql` first.
+Details and curl examples are in [`docs/BOT_BOARD_API.md`](docs/BOT_BOARD_API.md).
+
 ## Grok Bot API
 
 `GET` and `PATCH` `/api/bot/tasks` are authenticated with `WORKQUEUE_API_KEY`

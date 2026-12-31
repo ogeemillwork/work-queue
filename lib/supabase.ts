@@ -24,6 +24,13 @@ export function getSupabaseForToken(token: string): SupabaseClient | null {
   });
 }
 
+/** Anon client for token-checked bot-board RPCs. No service role key needed. */
+export function getSupabaseAnon(): SupabaseClient | null {
+  const e = env();
+  if (!e) return null;
+  return createClient(e.url, e.key, { auth: { persistSession: false } });
+}
+
 /** Service-role client for the Grok Bot API. Null when the key is unset. */
 export function getSupabaseServiceRole(): SupabaseClient | null {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
