@@ -14,6 +14,7 @@ import {
   shippedRecently,
 } from "@/lib/botBoard";
 import { Job } from "@/lib/types";
+import { EmptyState, PageHeader, SheetFrame } from "./ui";
 
 export default function BotBoard({
   crew,
@@ -63,12 +64,11 @@ export default function BotBoard({
   }
 
   return (
-    <div className="px-4 py-5">
-      <div className="mx-auto flex max-w-[1280px] flex-col gap-4 md:flex-row">
-        <aside className="md:w-[200px] md:shrink-0">
-          <h1 className="text-[28px] font-semibold tracking-[-0.03em]">Bots</h1>
-          <p className="mt-1 text-[14px] text-muted">Every assistant’s open work.</p>
-          <div className="mt-3 flex gap-2 overflow-x-auto pb-1 md:flex-col md:overflow-visible">
+    <div className="px-4 py-6 sm:px-6">
+      <div className="mx-auto flex max-w-[1440px] flex-col gap-5 md:flex-row">
+        <aside className="md:w-[220px] md:shrink-0">
+          <PageHeader title="Bots" subtitle="Every assistant’s open work." />
+          <div className="mt-4 flex gap-2 overflow-x-auto pb-1 md:flex-col md:overflow-visible">
             <CrewChip
               label="All"
               emoji="◎"
@@ -97,12 +97,12 @@ export default function BotBoard({
               <button
                 key={status}
                 type="button"
-                className={`shrink-0 rounded-full px-3 py-2 text-[13px] font-semibold ${
+                className={`shrink-0 rounded-full px-3.5 py-2 text-[13px] font-semibold ${
                   column === status
                     ? status === "needs_andrew"
                       ? "bg-[#FF9F0A] text-white"
                       : "bg-ink text-white"
-                    : "bg-white text-ink ring-1 ring-black/[0.06]"
+                    : "bg-white text-ink shadow-card"
                 }`}
                 onClick={() => setColumn(status)}
               >
@@ -187,7 +187,7 @@ function CrewChip({
       type="button"
       onClick={onClick}
       className={`flex min-h-[44px] shrink-0 items-center gap-2 rounded-full px-3 py-2 text-left text-[13px] font-semibold md:w-full md:rounded-[14px] ${
-        active ? "bg-ink text-white" : "bg-white text-ink ring-1 ring-black/[0.06]"
+        active ? "bg-ink text-white" : "bg-white text-ink shadow-card"
       }`}
     >
       <span
@@ -221,14 +221,15 @@ function Column({
 }) {
   return (
     <section
-      className={`w-full shrink-0 rounded-[16px] p-2 ring-1 md:min-w-0 md:flex-1 ${
-        highlight ? "bg-[#FFF6E8] ring-[#FF9F0A]/40" : "bg-white/80 ring-black/[0.06]"
+      className={`w-full shrink-0 rounded-[22px] p-2.5 md:min-w-0 md:flex-1 ${
+        highlight ? "bg-[#FFF6E8] shadow-[inset_0_0_0_1px_rgba(255,159,10,0.28)]" : "bg-[#EEEEF2] shadow-[inset_0_0_0_1px_rgba(28,28,30,0.04)]"
       }`}
     >
-      <h2 className="px-2 py-2 text-[13px] font-semibold">
-        {BOT_STATUS_LABEL[status]} <span className="tabular-nums text-muted">{cards.length}</span>
+      <h2 className="flex items-center justify-between px-2 py-2 text-[13px] font-semibold">
+        <span>{BOT_STATUS_LABEL[status]}</span>
+        <span className="rounded-full bg-white/80 px-2 py-0.5 tabular-nums text-muted">{cards.length}</span>
       </h2>
-      {cards.length === 0 && <p className="px-2 py-4 text-[13px] text-muted">Nothing here right now.</p>}
+      {cards.length === 0 && <EmptyState title="Nothing here" detail="Cards in this column will show up as bots post work." />}
       {cards.map((card) => (
         <CardTile
           key={card.id}
@@ -257,7 +258,7 @@ function CardTile({
   onOpen: () => void;
 }) {
   return (
-    <article className="mb-2 rounded-[14px] bg-white p-3 shadow-card ring-1 ring-black/[0.06]">
+    <article className="pressable mb-2 rounded-[16px] bg-white p-3.5 shadow-card">
       <button type="button" className="w-full text-left" onClick={onOpen}>
         <span
           className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-semibold"
@@ -265,7 +266,7 @@ function CardTile({
         >
           {crew.emoji} {card.bot}
         </span>
-        <div className="mt-2 text-[15px] font-semibold">{card.title}</div>
+        <div className="mt-2 text-[15px] font-semibold tracking-[-0.02em]">{card.title}</div>
         {card.needs && (
           <div className={`mt-1 text-[13px] ${card.status === "needs_andrew" ? "font-semibold text-ink" : "text-muted"}`}>
             {card.needs}
@@ -317,11 +318,7 @@ function CardSheet({
   const [note, setNote] = useState(card.approved_note ?? "");
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/25 md:items-center" onMouseDown={onClose}>
-      <div
-        className="sheet-safe max-h-[90vh] w-full max-w-[520px] overflow-y-auto rounded-t-[20px] bg-white p-4 shadow-dialog md:rounded-[20px]"
-        onMouseDown={(e) => e.stopPropagation()}
-      >
+    <SheetFrame onClose={onClose} wide>
         <div className="mb-3 flex items-center justify-between">
           <span
             className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-[12px] font-semibold"
@@ -434,7 +431,6 @@ function CardSheet({
             </label>
           </div>
         )}
-      </div>
-    </div>
+    </SheetFrame>
   );
 }

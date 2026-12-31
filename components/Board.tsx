@@ -867,14 +867,17 @@ export default function Board({
   }
 
   return (
-    <div className={`min-h-screen bg-canvas md:pb-0 ${!station && !traveler ? "pb-[calc(72px+env(safe-area-inset-bottom))]" : ""}`}>
-      <header className="apple-toolbar sticky top-0 z-20 border-b border-black/[0.06]">
-        <div className="mx-auto flex max-w-[980px] items-center gap-3 px-4 py-3">
-          <div className="min-w-0">
-            <div className="text-[17px] font-semibold tracking-[-0.022em]">Ogee Millwork</div>
-            <div className="text-[12px] text-muted">{dbMode ? "Shared shop queue" : "Local preview"}</div>
+    <div className={`min-h-screen bg-canvas md:pb-0 ${!station && !traveler ? "pb-[calc(112px+env(safe-area-inset-bottom))]" : ""}`}>
+      <header className="apple-toolbar sticky top-0 z-20 border-b border-line">
+        <div className="mx-auto flex max-w-[1440px] items-center gap-3 px-4 py-2.5 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-ink text-[15px] font-semibold text-white">O</div>
+            <div className="min-w-0">
+              <div className="text-[16px] font-semibold tracking-[-0.025em]">Ogee Millwork</div>
+              <div className="text-[12px] text-muted">{dbMode ? "Shared shop queue" : "Local preview"}</div>
+            </div>
           </div>
-          <nav className="ml-auto hidden items-center gap-1 md:flex">
+          <nav className="ml-auto hidden items-center rounded-[12px] bg-fill p-[3px] md:flex">
             {([
               ["today", "Today"],
               ["jobs", "Jobs"],
@@ -884,7 +887,7 @@ export default function Board({
               <button
                 key={id}
                 type="button"
-                className={`rounded-full px-3 py-2 text-[13px] font-semibold ${primaryView === id && !showingArchive && !jobId ? "bg-ink text-white" : "text-muted"}`}
+                className={`rounded-[10px] px-3.5 py-2 text-[13px] font-semibold ${primaryView === id && !showingArchive && !jobId ? "bg-white text-ink shadow-[0_1px_2px_rgba(28,28,30,.08)]" : "text-muted"}`}
                 onClick={() => openPrimary(id)}
               >
                 {label}
@@ -893,7 +896,7 @@ export default function Board({
           </nav>
           <div className="relative ml-auto md:ml-0">
             <button
-              className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-[13px] font-semibold shadow-card ring-1 ring-black/[0.06]"
+              className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-[13px] font-semibold shadow-card"
               aria-label="Settings"
               onClick={() => setMenuOpen((v) => !v)}
             >
@@ -902,8 +905,8 @@ export default function Board({
             {menuOpen && (
               <>
                 <div className="fixed inset-0 z-30" onClick={() => setMenuOpen(false)} />
-                <div className="absolute right-0 top-[48px] z-40 w-[240px] rounded-[16px] bg-white p-2 shadow-dialog ring-1 ring-black/[0.06]">
-                  <div className="border-b border-black/[0.06] px-2.5 pb-2 pt-1">
+                <div className="absolute right-0 top-[48px] z-40 w-[240px] rounded-[18px] bg-white p-2 shadow-dialog">
+                  <div className="border-b border-line px-2.5 pb-2 pt-1">
                     <div className="truncate text-[13px] font-semibold">{auth ? auth.email : "Local preview"}</div>
                     <div className="text-[11px] text-muted">{auth ? (showAdminUi ? "Admin" : "Team member") : "Not signed in"}</div>
                   </div>
@@ -1083,30 +1086,34 @@ export default function Board({
         <button
           type="button"
           aria-label="Add"
-          className="fixed bottom-[calc(76px+env(safe-area-inset-bottom))] right-4 z-30 flex h-14 w-14 items-center justify-center rounded-full bg-accent text-[28px] font-semibold text-white shadow-dialog md:bottom-6"
+          className="fixed bottom-[calc(88px+env(safe-area-inset-bottom))] right-4 z-30 flex h-14 w-14 items-center justify-center rounded-full bg-accent text-[28px] font-semibold text-white shadow-fab md:bottom-6"
           onClick={() => setQuickAdd(true)}
         >
           +
         </button>
       )}
 
-      <nav className="mobile-tabbar fixed inset-x-0 bottom-0 z-30 border-t border-black/[0.06] bg-white/90 backdrop-blur-xl md:hidden">
+      <nav className="mobile-tabbar fixed inset-x-0 bottom-0 z-30 border-t border-line md:hidden">
         <div className="grid grid-cols-4">
           {([
             ["today", "Today"],
             ["jobs", "Jobs"],
             ["shop", "Shop Floor"],
             ["bots", "Bots"],
-          ] as const).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              className={`flex min-h-[52px] items-center justify-center text-[13px] font-semibold ${primaryView === id && !jobId && !showingArchive ? "text-accent" : "text-muted"}`}
-              onClick={() => openPrimary(id)}
-            >
-              {label}
-            </button>
-          ))}
+          ] as const).map(([id, label]) => {
+            const active = primaryView === id && !jobId && !showingArchive;
+            return (
+              <button
+                key={id}
+                type="button"
+                className={`flex min-h-[58px] flex-col items-center justify-center gap-0.5 text-[11px] font-semibold ${active ? "text-accent" : "text-muted"}`}
+                onClick={() => openPrimary(id)}
+              >
+                <TabIcon id={id} active={active} />
+                {label}
+              </button>
+            );
+          })}
         </div>
       </nav>
 
@@ -1196,5 +1203,39 @@ export default function Board({
         />
       )}
     </div>
+  );
+}
+
+function TabIcon({ id, active }: { id: "today" | "jobs" | "shop" | "bots" | "archive"; active: boolean }) {
+  const stroke = active ? "#0071E3" : "#8E8E93";
+  if (id === "today") {
+    return (
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <rect x="4" y="5" width="16" height="15" rx="3" stroke={stroke} strokeWidth="1.8" />
+        <path d="M8 3.5v3M16 3.5v3M4 10h16" stroke={stroke} strokeWidth="1.8" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (id === "jobs") {
+    return (
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M5 7.5h14M5 12h14M5 16.5h9" stroke={stroke} strokeWidth="1.8" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (id === "shop") {
+    return (
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <rect x="3.5" y="5" width="5" height="14" rx="1.5" stroke={stroke} strokeWidth="1.8" />
+        <rect x="9.5" y="5" width="5" height="14" rx="1.5" stroke={stroke} strokeWidth="1.8" />
+        <rect x="15.5" y="5" width="5" height="14" rx="1.5" stroke={stroke} strokeWidth="1.8" />
+      </svg>
+    );
+  }
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="12" cy="12" r="7.5" stroke={stroke} strokeWidth="1.8" />
+      <circle cx="12" cy="12" r="2.2" fill={stroke} />
+    </svg>
   );
 }

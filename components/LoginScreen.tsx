@@ -4,7 +4,7 @@ import { useState } from "react";
 import { SupabaseClient } from "@supabase/supabase-js";
 
 const inputCls =
-  "apple-focus w-full rounded-[12px] border-0 bg-panel2 px-3 py-[11px] text-[15px] text-ink placeholder:text-muted";
+  "apple-focus w-full rounded-[12px] border-0 bg-panel2 px-3.5 py-[12px] text-[16px] text-ink placeholder:text-faint";
 
 export default function LoginScreen({ supabase }: { supabase: SupabaseClient }) {
   const [mode, setMode] = useState<"login" | "signup">("login");
@@ -51,14 +51,17 @@ export default function LoginScreen({ supabase }: { supabase: SupabaseClient }) 
     <div className="flex min-h-screen items-center justify-center bg-canvas p-4">
       <form
         onSubmit={submit}
-        className="w-full max-w-[400px] rounded-[22px] bg-white/80 p-7 shadow-dialog ring-1 ring-black/[0.06] backdrop-blur-xl"
+        className="w-full max-w-[400px] rounded-[28px] bg-white p-8 shadow-dialog"
       >
-        <h1 className="text-center text-[28px] font-semibold tracking-[-0.03em]">Ogee Millwork</h1>
-        <p className="mt-1 text-center text-[14px] text-muted">
+        <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-[16px] bg-ink text-[22px] font-semibold text-white">
+          O
+        </div>
+        <h1 className="text-center text-[28px] font-semibold tracking-[-0.04em]">Ogee Millwork</h1>
+        <p className="mt-1.5 text-center text-[15px] text-muted">
           {mode === "login" ? "Sign in to the shop queue" : "Sign up — an admin approves new accounts"}
         </p>
 
-        <label className="mb-3 mt-6 grid gap-1.5 text-[13px] font-medium">
+        <label className="mb-3 mt-7 grid gap-1.5 text-[13px] font-semibold">
           Email
           <input
             type="email"
@@ -69,7 +72,7 @@ export default function LoginScreen({ supabase }: { supabase: SupabaseClient }) 
             required
           />
         </label>
-        <label className="mb-3 grid gap-1.5 text-[13px] font-medium">
+        <label className="mb-3 grid gap-1.5 text-[13px] font-semibold">
           Password
           <input
             type="password"
@@ -88,29 +91,29 @@ export default function LoginScreen({ supabase }: { supabase: SupabaseClient }) 
         <button
           type="submit"
           disabled={busy}
-          className="w-full rounded-[12px] bg-accent py-[11px] text-[15px] font-semibold text-white disabled:opacity-60"
+          className="btn btn-primary mt-1 w-full disabled:opacity-60"
         >
           {busy ? "…" : mode === "login" ? "Sign In" : "Sign Up"}
         </button>
 
-        <div className="my-4 flex items-center gap-3 text-[12px] text-muted">
-          <span className="h-px flex-1 bg-black/[0.08]" />
+        <div className="my-5 flex items-center gap-3 text-[12px] font-medium text-muted">
+          <span className="h-px flex-1 bg-line" />
           or
-          <span className="h-px flex-1 bg-black/[0.08]" />
+          <span className="h-px flex-1 bg-line" />
         </div>
 
         <button
           type="button"
           disabled={busy}
           onClick={signInWithGoogle}
-          className="flex w-full items-center justify-center gap-2 rounded-[12px] bg-panel2 py-[11px] text-[15px] font-semibold disabled:opacity-60"
+          className="btn btn-secondary w-full disabled:opacity-60"
         >
           Continue with Google
         </button>
 
         <button
           type="button"
-          className="mt-4 w-full text-center text-[13px] font-medium text-accent"
+          className="mt-5 w-full text-center text-[14px] font-semibold text-accent"
           onClick={() => {
             setMode(mode === "login" ? "signup" : "login");
             setError("");

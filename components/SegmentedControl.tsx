@@ -10,7 +10,7 @@ export default function SegmentedControl<T extends string>({
   onChange: (id: T) => void;
 }) {
   return (
-    <div className="flex max-w-full overflow-x-auto rounded-[10px] bg-[#E8E8ED] p-[3px]">
+    <div className="flex max-w-full overflow-x-auto rounded-[12px] bg-fill p-[3px]">
       {options.map((opt) => {
         const active = opt.id === value;
         return (

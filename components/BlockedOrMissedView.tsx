@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { ChecklistEvent, ChecklistRun, missedItems, pacificTime, unansweredItems } from "@/lib/stageChecklists";
+import { EmptyState, PageHeader, StageChip } from "./ui";
 
 type Filter = "all" | "held" | "override" | "missed";
 
@@ -55,11 +56,10 @@ export default function BlockedOrMissedView({
   }, [runs, events, filter, showHistory]);
 
   return (
-    <div className="mx-auto max-w-[760px] px-4 py-5">
-      <Link href="/" className="inline-flex min-h-[44px] items-center text-[13px] font-semibold text-accent">← Today</Link>
-      <h1 className="text-[28px] font-semibold tracking-[-0.03em]">Blocked or missed</h1>
-      <p className="mt-1 text-[14px] text-muted">Rooms held by unanswered items, overrides, and No or N/A answers.</p>
-      <div className="mt-3 flex flex-wrap gap-2">
+    <div className="mx-auto max-w-[880px] px-4 py-6 sm:px-6">
+      <Link href="/" className="inline-flex min-h-[44px] items-center text-[14px] font-semibold text-accent">← Today</Link>
+      <PageHeader title="Blocked or missed" subtitle="Rooms held by unanswered items, overrides, and No or N/A answers." />
+      <div className="mt-4 flex flex-wrap gap-2">
         {([
           ["all", "All"],
           ["held", "Held"],
@@ -69,30 +69,37 @@ export default function BlockedOrMissedView({
           <button
             key={id}
             type="button"
-            className={`rounded-full px-3 py-2 text-[13px] font-semibold ${filter === id ? "bg-ink text-white" : "bg-white ring-1 ring-black/[0.06]"}`}
+            className={`rounded-full px-3.5 py-2 text-[13px] font-semibold ${filter === id ? "bg-ink text-white" : "bg-white shadow-card"}`}
             onClick={() => setFilter(id)}
           >
             {label}
           </button>
         ))}
-        <button type="button" className="rounded-full bg-white px-3 py-2 text-[13px] font-semibold ring-1 ring-black/[0.06]" onClick={onToggleHistory}>
+        <button type="button" className="rounded-full bg-white px-3.5 py-2 text-[13px] font-semibold shadow-card" onClick={onToggleHistory}>
           {showHistory ? "Hide reviewed" : "Show reviewed"}
         </button>
       </div>
 
-      {groups.length === 0 && <p className="mt-6 text-[14px] text-muted">Nothing here right now.</p>}
+      {groups.length === 0 && (
+        <div className="mt-6 surface">
+          <EmptyState title="Nothing blocked" detail="Held rooms, overrides, and skipped checks will land here." />
+        </div>
+      )}
       {groups.map((group) => (
-        <section key={group.jobId} className="mt-4 rounded-[16px] bg-white p-4 shadow-card ring-1 ring-black/[0.06]">
-          <Link href={`/job/${encodeURIComponent(group.jobId)}`} className="text-[17px] font-semibold text-accent">
+        <section key={group.jobId} className="mt-4 rounded-[20px] bg-white p-4 shadow-card sm:p-5">
+          <Link href={`/job/${encodeURIComponent(group.jobId)}`} className="text-[18px] font-semibold tracking-[-0.02em] text-accent">
             {group.jobName}
           </Link>
           {group.held.map((run) => (
-            <div key={run.id} className="mt-3 border-t border-black/[0.06] pt-3">
-              <Link href={`/job/${encodeURIComponent(run.job_id)}#room-${encodeURIComponent(run.room_id)}`} className="font-semibold">
-                {run.room_name} · {run.stage}
-              </Link>
-              <div className="text-[13px] text-muted">Held · {unansweredItems(run).length} unanswered</div>
-              <ul className="mt-1 list-disc pl-5 text-[13px]">
+            <div key={run.id} className="mt-3 border-t border-line pt-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <Link href={`/job/${encodeURIComponent(run.job_id)}#room-${encodeURIComponent(run.room_id)}`} className="font-semibold">
+                  {run.room_name}
+                </Link>
+                <StageChip state={run.stage} />
+                <span className="chip bg-dangerSoft text-[#D70015]">Held · {unansweredItems(run).length} unanswered</span>
+              </div>
+              <ul className="mt-2 space-y-1 text-[13px] text-muted">
                 {unansweredItems(run).map((item) => (
                   <li key={item.id}>{item.text}</li>
                 ))}
@@ -100,27 +107,30 @@ export default function BlockedOrMissedView({
             </div>
           ))}
           {group.overrides.map((event) => (
-            <div key={event.id} className="mt-3 border-t border-black/[0.06] pt-3">
-              <div className="font-semibold">Override · {event.room_name}</div>
-              <div className="text-[13px] text-muted">
-                {event.actor_email} · {pacificTime(event.created_at)} · {event.stage} → {event.to_stage}
+            <div key={event.id} className="mt-3 border-t border-line pt-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="font-semibold">Override · {event.room_name}</div>
+                <span className="chip bg-warnSoft text-[#9A6700]">{event.stage} → {event.to_stage}</span>
               </div>
-              <div className="text-[13px]">{event.reason}</div>
+              <div className="mt-1 text-[13px] text-muted">
+                {event.actor_email} · {pacificTime(event.created_at)}
+              </div>
+              <div className="mt-1 text-[14px]">{event.reason}</div>
               {event.reviewed_at ? (
-                <div className="text-[12px] text-muted">Reviewed {pacificTime(event.reviewed_at)}</div>
+                <div className="mt-1 text-[12px] text-muted">Reviewed {pacificTime(event.reviewed_at)}</div>
               ) : (
-                <button type="button" className="mt-2 min-h-[44px] rounded-full bg-panel2 px-3 text-[13px] font-semibold" onClick={() => onReview(event.id)}>
+                <button type="button" className="mt-2 min-h-[44px] rounded-[12px] bg-panel2 px-3 text-[13px] font-semibold" onClick={() => onReview(event.id)}>
                   Mark reviewed
                 </button>
               )}
             </div>
           ))}
           {group.missed.map((item, i) => (
-            <div key={`${item.run.id}-${i}`} className="mt-3 border-t border-black/[0.06] pt-3">
+            <div key={`${item.run.id}-${i}`} className="mt-3 border-t border-line pt-3">
               <Link href={`/job/${encodeURIComponent(item.run.job_id)}#room-${encodeURIComponent(item.run.room_id)}`} className="font-semibold">
                 {item.run.room_name} · No or N/A
               </Link>
-              <div className="text-[13px]">{item.text}</div>
+              <div className="mt-1 text-[14px]">{item.text}</div>
               <div className="text-[12px] text-muted">
                 {item.who} · {pacificTime(item.when)}
                 {item.note ? ` · ${item.note}` : ""}

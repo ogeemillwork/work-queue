@@ -16,7 +16,7 @@ export default function StageChecklist({
   const blocked = run.items.some((item) => item.answer === "unanswered");
 
   return (
-    <div className="mt-3 rounded-[14px] bg-white p-3 ring-1 ring-black/[0.06]">
+    <div className="mt-3 rounded-[16px] bg-white p-3 shadow-card">
       <div className="flex items-center justify-between gap-2">
         <div className="text-[13px] font-semibold">Stage checklist</div>
         <div className="text-[12px] tabular-nums text-muted">
@@ -46,27 +46,32 @@ function ChecklistItem({
   onAnswer: (itemId: string, answer: "yes" | "no" | "na", note: string) => void;
 }) {
   return (
-    <div className="rounded-[12px] bg-panel2 p-2">
+    <div className="rounded-[14px] bg-panel2 p-2.5">
       <div className="text-[14px] font-semibold">{item.text}</div>
       <div className="mt-2 grid grid-cols-3 gap-2">
         {([
           ["yes", "Yes"],
           ["no", "No"],
           ["na", "N/A"],
-        ] as const).map(([value, label]) => (
-          <button
-            key={value}
-            type="button"
-            disabled={!canAnswer}
-            aria-pressed={item.answer === value}
-            className={`pressable min-h-[44px] rounded-full text-[13px] font-semibold ${
-              item.answer === value ? "tick-pop bg-ink text-white" : "bg-white text-ink ring-1 ring-black/[0.06]"
-            }`}
-            onClick={() => onAnswer(item.id, value, item.note ?? "")}
-          >
-            {label}
-          </button>
-        ))}
+        ] as const).map(([value, label]) => {
+          const selected = item.answer === value;
+          const selectedCls =
+            value === "yes" ? "bg-ok text-white" : value === "no" ? "bg-danger text-white" : "bg-ink text-white";
+          return (
+            <button
+              key={value}
+              type="button"
+              disabled={!canAnswer}
+              aria-pressed={selected}
+              className={`pressable min-h-[44px] rounded-[12px] text-[13px] font-semibold ${
+                selected ? `tick-pop ${selectedCls}` : "bg-white text-ink shadow-card"
+              }`}
+              onClick={() => onAnswer(item.id, value, item.note ?? "")}
+            >
+              {label}
+            </button>
+          );
+        })}
       </div>
       {canAnswer && (
         <input

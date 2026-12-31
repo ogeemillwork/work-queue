@@ -3,6 +3,8 @@
 import { useMemo, useState } from "react";
 import { Job, JobState } from "@/lib/types";
 import FadeIn from "./FadeIn";
+import JobSummaryCard from "./JobSummaryCard";
+import { EmptyState, PageHeader } from "./ui";
 
 const FILTERS = ["All", "Pre-production", "In shop", "Install", "Leads & admin"] as const;
 type Filter = (typeof FILTERS)[number];
@@ -44,71 +46,49 @@ export default function JobsList({
 
   return (
     <FadeIn>
-    <div className="mx-auto max-w-[760px] px-4 py-5">
-      <h1 className="text-[28px] font-semibold tracking-[-0.03em]">Jobs</h1>
-      <input
-        type="search"
-        className="apple-focus mt-3 min-h-[44px] w-full rounded-[14px] border-0 bg-white px-3 py-2 text-[16px] shadow-card ring-1 ring-black/[0.06]"
-        placeholder="Search jobs or clients"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-      />
-      <div className="mt-3 flex flex-wrap gap-2">
-        {FILTERS.map((item) => (
-          <button
-            key={item}
-            type="button"
-            className={`pressable shrink-0 rounded-full px-3 py-2 text-[13px] font-semibold ${
-              filter === item ? "bg-ink text-white" : "bg-white text-ink ring-1 ring-black/[0.06]"
-            }`}
-            onClick={() => setFilter(item)}
-          >
-            {item}
-          </button>
-        ))}
-      </div>
-
-      <div className="mt-3 overflow-hidden rounded-[16px] bg-white shadow-card ring-1 ring-black/[0.06]">
-        {shown.length === 0 && <p className="px-4 py-8 text-center text-[14px] text-muted">No jobs match.</p>}
-        {shown.map((job) => {
-          const open = job.subtasks.filter((s) => !s.done).length;
-          return (
+      <div className="mx-auto max-w-[880px] px-4 py-6 sm:px-6">
+        <PageHeader title="Jobs" subtitle={`${jobs.length} active in the shop`} />
+        <input
+          type="search"
+          className="apple-focus mt-5 min-h-[48px] w-full rounded-[14px] border-0 bg-white px-4 text-[16px] shadow-card placeholder:text-faint"
+          placeholder="Search jobs or clients"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+          {FILTERS.map((item) => (
             <button
-              key={job.id}
+              key={item}
               type="button"
-              className="pressable flex min-h-[72px] w-full flex-col justify-center border-b border-black/[0.06] px-4 py-3 text-left last:border-0"
-              onClick={() => onOpenJob(job.id)}
+              className={`pressable shrink-0 rounded-full px-3.5 py-2 text-[13px] font-semibold ${
+                filter === item ? "bg-ink text-white" : "bg-white text-ink shadow-card"
+              }`}
+              onClick={() => setFilter(item)}
             >
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <div className="text-[16px] font-semibold">{job.name}</div>
-                  <div className="text-[13px] text-muted">{job.client || "No client"}</div>
-                </div>
-                <div className="text-right text-[12px] tabular-nums text-muted">
-                  <div>{job.due || "No due date"}</div>
-                  <div>{open} open</div>
-                </div>
-              </div>
-              <div className="mt-2 flex flex-wrap gap-1">
-                {job.rooms.map((room) => (
-                  <span key={room.id} className="rounded-full bg-panel2 px-2 py-1 text-[11px] font-semibold text-muted">
-                    {room.name} · {room.state}
-                  </span>
-                ))}
-              </div>
+              {item}
             </button>
-          );
-        })}
-      </div>
+          ))}
+        </div>
 
-      <button
-        type="button"
-        className="mt-4 min-h-[44px] w-full rounded-[14px] bg-white text-[14px] font-semibold shadow-card ring-1 ring-black/[0.06]"
-        onClick={onOpenArchive}
-      >
-        Archive · {archivedCount}
-      </button>
-    </div>
+        <div className="mt-4 grid gap-3">
+          {shown.length === 0 && (
+            <div className="surface">
+              <EmptyState title="No jobs match" detail="Try another search or filter." />
+            </div>
+          )}
+          {shown.map((job) => (
+            <JobSummaryCard key={job.id} job={job} onClick={() => onOpenJob(job.id)} />
+          ))}
+        </div>
+
+        <button
+          type="button"
+          className="mt-4 min-h-[48px] w-full rounded-[16px] bg-white text-[15px] font-semibold shadow-card"
+          onClick={onOpenArchive}
+        >
+          Archive · {archivedCount}
+        </button>
+      </div>
     </FadeIn>
   );
 }
