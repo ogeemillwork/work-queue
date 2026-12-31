@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { BoardAuth, BoardData, BlockerCategory, Job, Priority, StateTemplate, Status, Subtask } from "@/lib/types";
-import { advanceJob, autoArchive, newRoom } from "@/lib/rooms";
+import { advanceJob, advanceRoom, autoArchive, newRoom, setRoomState } from "@/lib/rooms";
 import { applyJobStatus, applySubtaskStatus, openBlocker } from "@/lib/blockers";
 import { missingParts, syncMaterials } from "@/lib/materials";
 import { stalledRooms } from "@/lib/aging";
@@ -13,22 +13,45 @@ import { cloneDefaults, loadData, normalizeJobs, saveData } from "@/lib/storage"
 import { getSupabaseBrowser } from "@/lib/supabaseBrowser";
 import ApprovalsDialog from "./ApprovalsDialog";
 import BlockerDialog from "./BlockerDialog";
-import BoardsView from "./BoardsView";
-import BottlenecksView from "./BottlenecksView";
 import ClientsDialog from "./ClientsDialog";
 import EmployeesDialog from "./EmployeesDialog";
-import InspectorSheet from "./InspectorSheet";
+import BotBoard from "./BotBoard";
 import JobFolder from "./JobFolder";
-import MaterialsFlowView from "./MaterialsFlowView";
-import SegmentedControl from "./SegmentedControl";
-import ShopTvBoard from "./ShopTvBoard";
+import JobsList from "./JobsList";
+import QuickAddSheet from "./QuickAddSheet";
+import ShopFloorBoard from "./ShopFloorBoard";
+import SimpleToday from "./SimpleToday";
+import {
+  BotCard,
+  BotCrew,
+  DEFAULT_BOT_CARDS,
+  DEFAULT_BOT_CREW,
+  loadLocalBotBoard,
+  needsAndrewCount,
+  normalizeBotCard,
+  saveLocalBotBoard,
+} from "@/lib/botBoard";
 import StationView from "./StationView";
 import TemplatesDialog from "./TemplatesDialog";
-import TimelineView from "./TimelineView";
-import TodayView from "./TodayView";
-import TodosView from "./TodosView";
 import TravelerView from "./TravelerView";
+import BoardSkeleton from "./BoardSkeleton";
 import JobDialog from "./JobDialog";
+import BlockedOrMissedView, { blockedOrMissedCount } from "./BlockedOrMissedView";
+import StageChecklistsDialog from "./StageChecklistsDialog";
+import {
+  ChecklistEvent,
+  ChecklistRun,
+  ChecklistTemplate,
+  SAMPLE_PREVIEW_TEMPLATES,
+  gatedStages,
+  loadLocalChecklists,
+  missingRelation,
+  normalizeTemplate,
+  openRunFor,
+  roomHeld,
+  saveLocalChecklists,
+  unansweredItems,
+} from "@/lib/stageChecklists";
 
 function newJob(employees: string[], templates: StateTemplate[], priority: Priority = "Medium"): Job {
   const main = newRoom("Main", templates);
@@ -64,7 +87,7 @@ export default function Board({
 }: {
   auth: BoardAuth | null;
   jobId?: string;
-  view?: "archive";
+  view?: "archive" | "blocked";
   station?: { jobId: string; roomId: string };
   traveler?: { jobId: string; roomId: string };
 }) {
@@ -92,9 +115,19 @@ export default function Board({
   const [editingSubtask, setEditingSubtask] = useState<{ jobId: string; subtaskId: string } | null>(null);
   const [shopTv, setShopTv] = useState(false);
   const [pendingBlock, setPendingBlock] = useState<{ jobId: string; subtaskId: string } | null>(null);
-  const [primaryView, setPrimaryView] = useState<"today" | "boards" | "timeline" | "todos" | "materials" | "bottlenecks" | "archive">(
+  const [primaryView, setPrimaryView] = useState<"today" | "jobs" | "shop" | "bots" | "archive">(
     view === "archive" ? "archive" : "today"
   );
+  const [botCrew, setBotCrew] = useState<BotCrew[]>(DEFAULT_BOT_CREW);
+  const [botCards, setBotCards] = useState<BotCard[]>(DEFAULT_BOT_CARDS);
+  const [botsFocusNeeds, setBotsFocusNeeds] = useState(false);
+  const [checklistReady, setChecklistReady] = useState(false);
+  const [checklistTemplates, setChecklistTemplates] = useState<ChecklistTemplate[]>(SAMPLE_PREVIEW_TEMPLATES);
+  const [checklistRuns, setChecklistRuns] = useState<ChecklistRun[]>([]);
+  const [checklistEvents, setChecklistEvents] = useState<ChecklistEvent[]>([]);
+  const [showChecklists, setShowChecklists] = useState(false);
+  const [showBlockedHistory, setShowBlockedHistory] = useState(false);
+  const [quickAdd, setQuickAdd] = useState(false);
   const [summaryFilter, setSummaryFilter] = useState<"all" | "blocked" | "aging" | "missing">("all");
   const [inspector, setInspector] = useState<{ jobId: string; roomId?: string } | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -270,7 +303,127 @@ export default function Board({
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  if (!data) return null;
+  useEffect(() => {
+    let cancelled = false;
+    async function loadBots() {
+      if (!dbMode) {
+        const local = loadLocalBotBoard();
+        if (!cancelled) {
+          setBotCrew(local.crew);
+          setBotCards(local.cards);
+        }
+        return;
+      }
+      const sb = getSupabaseBrowser();
+      if (!sb) return;
+      const [crewRes, cardRes] = await Promise.all([
+        sb.from("bot_crew").select("*").order("sort"),
+        sb.from("bot_cards").select("*").order("updated_at", { ascending: false }),
+      ]);
+      if (cancelled) return;
+      if (!crewRes.error && crewRes.data) {
+        setBotCrew(
+          crewRes.data.map((row) => ({
+            bot: String(row.bot ?? ""),
+            color: String(row.color ?? "#8E8E93"),
+            emoji: String(row.emoji ?? "•"),
+            description: String(row.description ?? ""),
+            sort: Number(row.sort ?? 999),
+          }))
+        );
+      }
+      if (!cardRes.error && cardRes.data) {
+        setBotCards(cardRes.data.map((row) => normalizeBotCard(row as Record<string, unknown>)));
+      }
+    }
+    loadBots();
+    const poll = setInterval(loadBots, 30_000);
+    const sb = dbMode ? getSupabaseBrowser() : null;
+    const channel = sb
+      ?.channel("bot-board")
+      .on("postgres_changes", { event: "*", schema: "public", table: "bot_cards" }, loadBots)
+      .on("postgres_changes", { event: "*", schema: "public", table: "bot_crew" }, loadBots)
+      .subscribe();
+    return () => {
+      cancelled = true;
+      clearInterval(poll);
+      if (channel) sb?.removeChannel(channel);
+    };
+  }, [dbMode]);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadChecklists() {
+      if (!dbMode) {
+        const local = loadLocalChecklists();
+        if (!cancelled) {
+          setChecklistReady(true);
+          setChecklistTemplates(local.templates);
+          setChecklistRuns(local.runs);
+          setChecklistEvents(local.events);
+        }
+        return;
+      }
+      const sb = getSupabaseBrowser();
+      if (!sb) return;
+      const [templatesRes, runsRes, itemsRes, eventsRes] = await Promise.all([
+        sb.from("stage_checklists").select("*"),
+        sb.from("stage_checklist_runs").select("*"),
+        sb.from("stage_checklist_items").select("*"),
+        sb.from("stage_checklist_events").select("*").order("created_at", { ascending: false }),
+      ]);
+      if (cancelled) return;
+      if (templatesRes.error && missingRelation(templatesRes.error.message)) {
+        setChecklistReady(false);
+        setChecklistRuns([]);
+        setChecklistEvents([]);
+        return;
+      }
+      if (templatesRes.error) {
+        setChecklistReady(false);
+        return;
+      }
+      const items = itemsRes.data ?? [];
+      setChecklistReady(true);
+      setChecklistTemplates((templatesRes.data ?? []).map((row) => normalizeTemplate(row as Record<string, unknown>)));
+      setChecklistRuns(
+        (runsRes.data ?? []).map((run) => ({
+          ...(run as ChecklistRun),
+          items: items
+            .filter((item) => item.run_id === run.id)
+            .map((item) => ({
+              id: String(item.id),
+              run_id: String(item.run_id),
+              template_item_id: String(item.template_item_id),
+              text: String(item.text),
+              sort: Number(item.sort ?? 0),
+              answer: item.answer,
+              note: item.note ?? null,
+              answered_by: item.answered_by ?? null,
+              answered_email: item.answered_email ?? null,
+              answered_at: item.answered_at ?? null,
+            })),
+        }))
+      );
+      setChecklistEvents((eventsRes.data ?? []) as ChecklistEvent[]);
+    }
+    loadChecklists();
+    const poll = setInterval(loadChecklists, 30_000);
+    const sb = dbMode ? getSupabaseBrowser() : null;
+    const channel = sb
+      ?.channel("stage-checklists")
+      .on("postgres_changes", { event: "*", schema: "public", table: "stage_checklists" }, loadChecklists)
+      .on("postgres_changes", { event: "*", schema: "public", table: "stage_checklist_runs" }, loadChecklists)
+      .on("postgres_changes", { event: "*", schema: "public", table: "stage_checklist_items" }, loadChecklists)
+      .subscribe();
+    return () => {
+      cancelled = true;
+      clearInterval(poll);
+      if (channel) sb?.removeChannel(channel);
+    };
+  }, [dbMode]);
+
+  if (!data) return <BoardSkeleton />;
 
   function update(next: BoardData) {
     setData(next);
@@ -287,7 +440,15 @@ export default function Board({
       method: "PUT",
       headers: { "Content-Type": "application/json", ...authHeaders() },
       body: JSON.stringify(job),
-    }).catch(console.error);
+    })
+      .then(async (res) => {
+        if (res.status === 409) {
+          const body = await res.json().catch(() => ({}));
+          alert(body.error || "Checklist incomplete");
+          loadBoard();
+        }
+      })
+      .catch(console.error);
   }
 
   function matches(j: Job) {
@@ -313,7 +474,11 @@ export default function Board({
     const who = auth?.email || "Shop";
     if (next.status === "Blocked" && !next.blocker) next = applyJobStatus(next, "Blocked", openBlocker("Other"), who);
     if (previous?.status === "Blocked" && next.status !== "Blocked") next = applyJobStatus(next, next.status, undefined, who);
-    return autoArchive(previous, advanceJob(next, data?.templates ?? [], who));
+    const gated = checklistReady ? gatedStages(checklistTemplates) : new Set<string>();
+    return autoArchive(
+      previous,
+      advanceJob(next, data?.templates ?? [], who, (room) => roomHeld(checklistRuns, next.id, room.id, room.state), gated)
+    );
   }
 
   function setArchived(id: string, archived: boolean) {
@@ -402,6 +567,49 @@ export default function Board({
     }
     update({ ...data, jobs, clients });
     persistJob(job);
+    if (!dbMode && checklistReady) {
+      const previous = data.jobs.find((j) => j.id === job.id);
+      let runs = [...checklistRuns];
+      for (const room of job.rooms) {
+        const before = previous?.rooms.find((r) => r.id === room.id);
+        if (before?.state === room.state) continue;
+        runs = runs.map((run) =>
+          run.job_id === job.id && run.room_id === room.id && run.status === "open"
+            ? { ...run, status: unansweredItems(run).length ? "overridden" : "completed", closed_at: new Date().toISOString() }
+            : run
+        );
+        const template = checklistTemplates.find((t) => t.stage === room.state && t.active && t.items.length > 0);
+        if (template) {
+          const runId = `run-${room.id}-${Date.now()}`;
+          runs.push({
+            id: runId,
+            job_id: job.id,
+            room_id: room.id,
+            job_name: job.name,
+            room_name: room.name,
+            stage: room.state,
+            template_id: template.id,
+            template_version: template.version,
+            status: "open",
+            entered_at: new Date().toISOString(),
+            closed_at: null,
+            items: template.items.map((item) => ({
+              id: `${runId}-${item.id}`,
+              run_id: runId,
+              template_item_id: item.id,
+              text: item.text,
+              sort: item.sort,
+              answer: "unanswered",
+              note: null,
+              answered_by: null,
+              answered_email: null,
+              answered_at: null,
+            })),
+          });
+        }
+      }
+      persistLocalChecklists(checklistTemplates, runs, checklistEvents);
+    }
     setEditing(null);
   }
 
@@ -539,6 +747,9 @@ export default function Board({
   const canEdit = showAdminUi || !auth;
   const home = jobId === undefined && !station && !traveler;
   const showingArchive = home && (view === "archive" || primaryView === "archive");
+  const showingBlocked = home && view === "blocked";
+  const canAnswerChecklist = !!auth || !dbMode;
+  const canMoveRooms = canEdit || canAnswerChecklist;
 
   const queueJobs = activeJobs.filter(matches).filter((j) => {
     if (summaryFilter === "blocked") {
@@ -561,9 +772,10 @@ export default function Board({
     if (view !== "archive") router.push("/archive");
   }
 
-  function openPrimary(next: "today" | "boards" | "timeline" | "todos" | "materials" | "bottlenecks" | "archive") {
+  function openPrimary(next: "today" | "jobs" | "shop" | "bots" | "archive") {
     setInspector(null);
     setShopTv(false);
+    if (next !== "bots") setBotsFocusNeeds(false);
     if (next === "archive") {
       openArchive();
       return;
@@ -572,149 +784,155 @@ export default function Board({
     if (view === "archive" || jobId) router.push("/");
   }
 
+  function persistLocalChecklists(templates: ChecklistTemplate[], runs: ChecklistRun[], events: ChecklistEvent[]) {
+    setChecklistTemplates(templates);
+    setChecklistRuns(runs);
+    setChecklistEvents(events);
+    if (!dbMode) saveLocalChecklists({ templates, runs, events });
+  }
+
+  function answerChecklist(itemId: string, answer: "yes" | "no" | "na", note: string) {
+    const now = new Date().toISOString();
+    const runs = checklistRuns.map((run) => ({
+      ...run,
+      items: run.items.map((item) =>
+        item.id === itemId
+          ? { ...item, answer, note: note || null, answered_email: auth?.email || "preview@local", answered_at: now }
+          : item
+      ),
+    }));
+    persistLocalChecklists(checklistTemplates, runs, checklistEvents);
+    if (!dbMode) return;
+    getSupabaseBrowser()
+      ?.rpc("stage_checklist_answer", { p_item_id: itemId, p_answer: answer, p_note: note || null })
+      .then(({ error }) => {
+        if (error) alert(error.message);
+      });
+  }
+
+  function saveChecklistTemplate(template: ChecklistTemplate) {
+    const templates = checklistTemplates.map((row) => (row.key === template.key ? { ...template, version: row.version + 1 } : row));
+    persistLocalChecklists(templates, checklistRuns, checklistEvents);
+    if (!dbMode) return;
+    getSupabaseBrowser()
+      ?.from("stage_checklists")
+      .update({ items: template.items, name: template.name, version: template.version + 1, updated_at: new Date().toISOString(), updated_by: auth?.email || "admin" })
+      .eq("key", template.key)
+      .then(({ error }) => error && alert(error.message));
+  }
+
+  function reviewChecklistEvent(eventId: string) {
+    const events = checklistEvents.map((event) =>
+      event.id === eventId ? { ...event, reviewed_at: new Date().toISOString(), reviewed_by: auth?.email || "admin" } : event
+    );
+    persistLocalChecklists(checklistTemplates, checklistRuns, events);
+    if (!dbMode) return;
+    getSupabaseBrowser()
+      ?.rpc("stage_checklist_review", { p_event_id: eventId })
+      .then(({ error }) => error && alert(error.message));
+  }
+
+  function tryAdvanceRoom(job: Job, roomId: string) {
+    const room = job.rooms.find((r) => r.id === roomId);
+    if (!room) return;
+    if (checklistReady && roomHeld(checklistRuns, job.id, roomId, room.state)) {
+      const run = openRunFor(checklistRuns, job.id, roomId, room.state);
+      alert(`Checklist incomplete: ${unansweredItems(run).length} items left`);
+      return;
+    }
+    saveJob(advanceRoom(job, roomId, data?.templates ?? [], auth?.email || "Shop"), false);
+  }
+
+  function patchBotCard(id: string, patch: Partial<BotCard>) {
+    const next = botCards.map((card) => (card.id === id ? { ...card, ...patch } : card));
+    setBotCards(next);
+    if (!dbMode) {
+      saveLocalBotBoard(botCrew, next);
+      return;
+    }
+    const sb = getSupabaseBrowser();
+    const row = next.find((card) => card.id === id);
+    if (!sb || !row) return;
+    sb.from("bot_cards")
+      .update({
+        status: row.status,
+        needs: row.needs,
+        approved_at: row.approved_at,
+        approved_note: row.approved_note,
+        shipped_at: row.shipped_at,
+        updated_at: row.updated_at,
+      })
+      .eq("id", id)
+      .then(({ error }) => error && console.error(error));
+  }
+
   return (
-    <div className={`min-h-screen bg-canvas md:pb-0 ${home && !station && !traveler ? "pb-[calc(64px+env(safe-area-inset-bottom))]" : ""}`}>
-      <header className="apple-toolbar sticky top-0 z-20 border-b border-black/[0.06]">
-        <div className="mx-auto flex max-w-[1180px] flex-wrap items-center gap-3 px-4 py-3 sm:px-6">
-          <div className="min-w-0">
-            <div className="text-[17px] font-semibold tracking-[-0.022em]">Ogee Millwork</div>
-            <div className="text-[12px] text-muted">{dbMode ? "Shared shop queue" : "Local preview"}</div>
+    <div className={`min-h-screen bg-canvas md:pb-0 ${!station && !traveler ? "pb-[calc(112px+env(safe-area-inset-bottom))]" : ""}`}>
+      <header className="apple-toolbar sticky top-0 z-20 border-b border-line">
+        <div className="mx-auto flex max-w-[1440px] items-center gap-3 px-4 py-2.5 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-ink text-[15px] font-semibold text-white">O</div>
+            <div className="min-w-0">
+              <div className="text-[16px] font-semibold tracking-[-0.025em]">Ogee Millwork</div>
+              <div className="text-[12px] text-muted">{dbMode ? "Shared shop queue" : "Local preview"}</div>
+            </div>
           </div>
-          {home && !station && !traveler && (
-            <div className="order-3 hidden w-full overflow-x-auto md:order-none md:flex md:w-auto md:flex-1 md:justify-center">
-              <SegmentedControl
-                value={showingArchive ? "archive" : primaryView}
-                onChange={openPrimary}
-                options={[
-                  { id: "today", label: "Today" },
-                  { id: "boards", label: "Boards" },
-                  { id: "timeline", label: "Timeline" },
-                  { id: "todos", label: "To-Dos" },
-                  { id: "materials", label: "Materials" },
-                  { id: "bottlenecks", label: "Bottlenecks" },
-                ]}
-              />
-            </div>
-          )}
-          <div className="ml-auto flex items-center gap-2">
-            {home && (
-              <input
-                ref={searchRef}
-                type="search"
-                className="apple-focus hidden w-[220px] rounded-full border-0 bg-white/80 px-3 py-2 text-[13px] shadow-card ring-1 ring-black/[0.06] md:block"
-                placeholder="Search  ⌘K"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-            )}
-            <button
-              type="button"
-              className="hidden rounded-full bg-white px-3 py-2 text-[13px] font-semibold ring-1 ring-black/[0.06] sm:inline"
-              onClick={() => setShowEmployees(true)}
-            >
-              Employees
-            </button>
-            <button
-              type="button"
-              className="hidden rounded-full bg-white px-3 py-2 text-[13px] font-semibold ring-1 ring-black/[0.06] sm:inline"
-              onClick={() => setShowClients(true)}
-            >
-              Clients
-            </button>
-            <button
-              type="button"
-              className="hidden rounded-full bg-white px-3 py-2 text-[13px] font-semibold ring-1 ring-black/[0.06] sm:inline"
-              onClick={() => openArchive()}
-            >
-              Archive
-            </button>
-            {canEdit && home && (
+          <nav className="ml-auto hidden items-center rounded-[12px] bg-fill p-[3px] md:flex">
+            {([
+              ["today", "Today"],
+              ["jobs", "Jobs"],
+              ["shop", "Shop Floor"],
+              ["bots", "Bots"],
+            ] as const).map(([id, label]) => (
               <button
+                key={id}
                 type="button"
-                className="rounded-full bg-accent px-3.5 py-2 text-[13px] font-semibold text-white apple-ease hover:bg-[#0077ED]"
-                onClick={() => setEditing({ job: newJob(data.employees, data.templates), isNew: true })}
+                className={`rounded-[10px] px-3.5 py-2 text-[13px] font-semibold ${primaryView === id && !showingArchive && !jobId ? "bg-white text-ink shadow-[0_1px_2px_rgba(28,28,30,.08)]" : "text-muted"}`}
+                onClick={() => openPrimary(id)}
               >
-                + New Job
+                {label}
               </button>
-            )}
-            <div className="relative">
-              <button
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-[13px] font-semibold shadow-card ring-1 ring-black/[0.06]"
-                aria-label="Account menu"
-                onClick={() => setMenuOpen((v) => !v)}
-              >
-                {(auth?.email?.[0] ?? "O").toUpperCase()}
-              </button>
-              {menuOpen && (
-                <>
-                  <div className="fixed inset-0 z-30" onClick={() => setMenuOpen(false)} />
-                  <div className="absolute right-0 top-[44px] z-40 w-[240px] rounded-[16px] bg-white p-2 shadow-dialog ring-1 ring-black/[0.06]">
-                    <div className="border-b border-black/[0.06] px-2.5 pb-2 pt-1">
-                      <div className="truncate text-[13px] font-semibold">{auth ? auth.email : "Local preview"}</div>
-                      <div className="text-[11px] text-muted">{auth ? (showAdminUi ? "Admin" : "Team member") : "Not signed in"}</div>
-                    </div>
-                    {canEdit && (
-                      <button className="mt-1 w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => { setShowTemplates(true); setMenuOpen(false); }}>
-                        Task templates
-                      </button>
-                    )}
-                    <button className="w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => { setShowEmployees(true); setMenuOpen(false); }}>
-                      Employees
-                    </button>
-                    <button className="w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => { setShowClients(true); setMenuOpen(false); }}>
-                      Clients
-                    </button>
-                    {showAdminUi && auth && (
-                      <button className="w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => { setShowApprovals(true); setMenuOpen(false); }}>
-                        Approvals
-                      </button>
-                    )}
-                    <button className="w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => { openPrimary("materials"); setMenuOpen(false); }}>
-                      Materials
-                    </button>
-                    <button className="w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => { openPrimary("bottlenecks"); setMenuOpen(false); }}>
-                      Bottlenecks
-                    </button>
-                    <button className="w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => { openArchive(); setMenuOpen(false); }}>
-                      Archive
-                    </button>
-                    <button className="w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => { setShopTv((v) => !v); setMenuOpen(false); setPrimaryView("today"); }}>
-                      {shopTv ? "Today" : "Shop TV"}
-                    </button>
-                    {showAdminUi && (
-                      <button className="flex w-full items-center justify-between rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => setAdminBoard((v) => !v)}>
-                        Admin mode
-                        <span className="text-[12px] text-muted">{adminBoard ? "On" : "Off"}</span>
-                      </button>
-                    )}
-                    {auth?.isAdmin && (
-                      <button className="flex w-full items-center justify-between rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => setViewAsTeam((v) => !v)}>
-                        View as team
-                        <span className="text-[12px] text-muted">{viewAsTeam ? "On" : "Off"}</span>
-                      </button>
-                    )}
-                    {auth && (
-                      <button className="mt-1 w-full rounded-[10px] border-t border-black/[0.06] px-2.5 py-2 text-left text-[14px] font-medium text-[#D70015]" onClick={auth.signOut}>
-                        Sign out
-                      </button>
-                    )}
+            ))}
+          </nav>
+          <div className="relative ml-auto md:ml-0">
+            <button
+              className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-[13px] font-semibold shadow-card"
+              aria-label="Settings"
+              onClick={() => setMenuOpen((v) => !v)}
+            >
+              {(auth?.email?.[0] ?? "O").toUpperCase()}
+            </button>
+            {menuOpen && (
+              <>
+                <div className="fixed inset-0 z-30" onClick={() => setMenuOpen(false)} />
+                <div className="absolute right-0 top-[48px] z-40 w-[240px] rounded-[18px] bg-white p-2 shadow-dialog">
+                  <div className="border-b border-line px-2.5 pb-2 pt-1">
+                    <div className="truncate text-[13px] font-semibold">{auth ? auth.email : "Local preview"}</div>
+                    <div className="text-[11px] text-muted">{auth ? (showAdminUi ? "Admin" : "Team member") : "Not signed in"}</div>
                   </div>
-                </>
-              )}
-            </div>
+                  <button className="mt-1 w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => { setShowEmployees(true); setMenuOpen(false); }}>Employees</button>
+                  <button className="w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => { setShowClients(true); setMenuOpen(false); }}>Clients</button>
+                  {canEdit && (
+                    <button className="w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => { setShowTemplates(true); setMenuOpen(false); }}>Task templates</button>
+                  )}
+                  {(showAdminUi || !auth) && (
+                    <button className="w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => { setShowChecklists(true); setMenuOpen(false); }}>Stage checklists</button>
+                  )}
+                  {(showAdminUi || !auth) && (
+                    <button className="w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => { setMenuOpen(false); router.push("/blocked-or-missed"); }}>Blocked or missed</button>
+                  )}
+                  {showAdminUi && auth && (
+                    <button className="w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => { setShowApprovals(true); setMenuOpen(false); }}>Approvals</button>
+                  )}
+                  <button className="w-full rounded-[10px] px-2.5 py-2 text-left text-[14px] font-medium hover:bg-panel2" onClick={() => { openArchive(); setMenuOpen(false); }}>Archive</button>
+                  {auth && (
+                    <button className="mt-1 w-full rounded-[10px] border-t border-black/[0.06] px-2.5 py-2 text-left text-[14px] font-medium text-[#D70015]" onClick={auth.signOut}>Sign out</button>
+                  )}
+                </div>
+              </>
+            )}
           </div>
         </div>
-        {home && (
-          <div className="px-4 pb-3 md:hidden">
-            <input
-              type="search"
-              className="apple-focus w-full rounded-full border-0 bg-white px-3 py-2.5 text-[16px] shadow-card ring-1 ring-black/[0.06]"
-              placeholder="Search jobs"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </div>
-        )}
       </header>
 
       {station && (
@@ -725,6 +943,9 @@ export default function Board({
           canEdit={true}
           changedBy={auth?.email || "Shop"}
           onSave={(job) => saveJob(job, false)}
+          checklistRuns={checklistRuns}
+          canAnswer={canAnswerChecklist}
+          onAnswerChecklist={answerChecklist}
         />
       )}
 
@@ -736,7 +957,54 @@ export default function Board({
         <JobFolder
           job={data.jobs.find((j) => j.id === jobId)}
           canEdit={canEdit}
+          canMove={canMoveRooms}
+          canAnswer={canAnswerChecklist}
+          canOverride={showAdminUi || !auth}
+          checklistRuns={checklistRuns}
+          onAnswerChecklist={answerChecklist}
+          onOverrideMove={(roomId, toState, reason) => {
+            const job = data.jobs.find((j) => j.id === jobId);
+            if (!job) return;
+            const run = openRunFor(checklistRuns, job.id, roomId, job.rooms.find((r) => r.id === roomId)?.state ?? "");
+            const events = [
+              {
+                id: `evt-${Date.now()}`,
+                kind: "override",
+                job_id: job.id,
+                room_id: roomId,
+                job_name: job.name,
+                room_name: job.rooms.find((r) => r.id === roomId)?.name ?? "",
+                stage: job.rooms.find((r) => r.id === roomId)?.state ?? "",
+                to_stage: toState,
+                reason,
+                detail: { unchecked: unansweredItems(run).map((item) => item.text) },
+                actor_email: auth?.email || "preview@local",
+                created_at: new Date().toISOString(),
+                reviewed_at: null,
+                reviewed_by: null,
+              },
+              ...checklistEvents,
+            ];
+            persistLocalChecklists(checklistTemplates, checklistRuns, events);
+            if (dbMode) {
+              getSupabaseBrowser()
+                ?.rpc("stage_checklist_override_move", {
+                  p_job_id: job.id,
+                  p_room_id: roomId,
+                  p_to_state: toState,
+                  p_reason: reason,
+                })
+                .then(({ error }) => {
+                  if (error) alert(error.message);
+                  else loadBoard();
+                });
+              return;
+            }
+            saveJob(setRoomState(job, roomId, toState, data.templates, auth?.email || "Shop"), false);
+          }}
+          roomBlocked={(roomId, stage) => checklistReady && roomHeld(checklistRuns, jobId, roomId, stage)}
           templates={data.templates}
+          employees={data.employees}
           onSave={(job) => saveJob(job, false)}
           onEdit={(job) => setEditing({ job, isNew: false })}
           onDelete={() => {
@@ -746,94 +1014,150 @@ export default function Board({
         />
       )}
 
-      {home && !showingArchive && !shopTv && primaryView === "today" && (
-        <TodayView
-          jobs={activeJobs.filter(matches)}
-          employees={data.employees}
-          onOpenRoom={(id, roomId) => setInspector({ jobId: id, roomId })}
-          onOpenJob={(id) => router.push(`/job/${encodeURIComponent(id)}`)}
+      {home && !showingArchive && !showingBlocked && primaryView === "today" && (
+        <SimpleToday
+          jobs={activeJobs}
+          botsNeedYou={needsAndrewCount(botCards)}
+          blockedOrMissed={(showAdminUi || !auth) ? blockedOrMissedCount(checklistRuns, checklistEvents) : null}
+          onOpenJob={(id, hash) => router.push(`/job/${encodeURIComponent(id)}${hash ? `#${hash}` : ""}`)}
+          onOpenBots={() => {
+            setBotsFocusNeeds(true);
+            openPrimary("bots");
+          }}
+          onOpenBlocked={() => router.push("/blocked-or-missed")}
         />
       )}
 
-      {home && !showingArchive && !shopTv && primaryView === "boards" && (
-        <BoardsView
-          jobs={activeJobs.filter(matches)}
-          onOpenRoom={(id, roomId) => setInspector({ jobId: id, roomId })}
+      {home && !showingArchive && !showingBlocked && primaryView === "jobs" && (
+        <JobsList
+          jobs={activeJobs}
+          archivedCount={archivedJobs.length}
           onOpenJob={(id) => router.push(`/job/${encodeURIComponent(id)}`)}
+          onOpenArchive={() => openArchive()}
         />
       )}
 
-      {home && !showingArchive && !shopTv && primaryView === "timeline" && (
-        <TimelineView
-          jobs={activeJobs.filter(matches)}
-          employees={data.employees}
-          onOpenJob={(id) => router.push(`/job/${encodeURIComponent(id)}`)}
+      {home && !showingArchive && !showingBlocked && primaryView === "shop" && (
+        <ShopFloorBoard
+          jobs={activeJobs}
+          canEdit={canMoveRooms}
+          checklistRuns={checklistRuns}
+          canAnswer={canAnswerChecklist}
+          onAnswerChecklist={answerChecklist}
+          onOpenRoom={(id, roomId) => router.push(`/job/${encodeURIComponent(id)}#room-${encodeURIComponent(roomId)}`)}
+          onAdvance={(id, roomId) => {
+            const job = data.jobs.find((j) => j.id === id);
+            if (!job) return;
+            tryAdvanceRoom(job, roomId);
+          }}
         />
       )}
 
-      {home && !showingArchive && !shopTv && primaryView === "todos" && (
-        <TodosView
-          jobs={activeJobs.filter(matches)}
-          employees={data.employees}
+      {home && !showingArchive && !showingBlocked && primaryView === "bots" && (
+        <BotBoard
+          crew={botCrew}
+          cards={botCards}
+          jobs={activeJobs}
           canEdit={canEdit}
-          onSaveJob={(job) => saveJob(job, false)}
-          onOpenRoom={(id, roomId) => setInspector({ jobId: id, roomId })}
+          focusStatus={botsFocusNeeds ? "needs_andrew" : null}
+          onOpenJob={(id) => router.push(`/job/${encodeURIComponent(id)}`)}
+          onPatch={patchBotCard}
         />
-      )}
-
-      {home && !showingArchive && !shopTv && primaryView === "materials" && (
-        <MaterialsFlowView
-          jobs={activeJobs.filter(matches)}
-          canEdit={canEdit}
-          onSaveJob={(job) => saveJob(job, false)}
-          onOpenRoom={(id, roomId) => setInspector({ jobId: id, roomId })}
-        />
-      )}
-
-      {home && shopTv && !showingArchive && (
-        <ShopTvBoard
-          jobs={activeJobs.filter(matches)}
-          onOpenStation={(id, roomId) => router.push(`/station/${encodeURIComponent(id)}/${encodeURIComponent(roomId)}`)}
-        />
-      )}
-
-      {home && !shopTv && !showingArchive && primaryView === "bottlenecks" && (
-        <BottlenecksView jobs={activeJobs.filter(matches)} onOpenRoom={(id, roomId) => setInspector({ jobId: id, roomId })} />
       )}
 
       {showingArchive && !station && !traveler && jobId === undefined && (
         <ArchivePage jobs={archivedJobs} canEdit={canEdit} onRestore={(id) => setArchived(id, false)} />
       )}
 
-      {inspectorJob && (
-        <InspectorSheet
-          job={inspectorJob}
-          roomId={inspector?.roomId}
-          templates={data.templates}
-          canEdit={canEdit}
-          changedBy={auth?.email || "Shop"}
-          onSave={(job) => saveJob(job, false)}
-          onOpenJobPage={() => {
-            setInspector(null);
-            router.push(`/job/${encodeURIComponent(inspectorJob.id)}`);
+      {showingBlocked && (showAdminUi || !auth) && (
+        <BlockedOrMissedView
+          runs={checklistRuns}
+          events={checklistEvents}
+          showHistory={showBlockedHistory}
+          onToggleHistory={() => setShowBlockedHistory((v) => !v)}
+          onReview={reviewChecklistEvent}
+        />
+      )}
+      {showingBlocked && auth && !showAdminUi && (
+        <p className="p-6 text-[14px] text-muted">Blocked or missed is available to admins.</p>
+      )}
+
+      {!station && !traveler && (
+        <button
+          type="button"
+          aria-label="Add"
+          className="fixed bottom-[calc(88px+env(safe-area-inset-bottom))] right-4 z-30 flex h-14 w-14 items-center justify-center rounded-full bg-accent text-[28px] font-semibold text-white shadow-fab md:bottom-6"
+          onClick={() => setQuickAdd(true)}
+        >
+          +
+        </button>
+      )}
+
+      <nav className="mobile-tabbar fixed inset-x-0 bottom-0 z-30 border-t border-line md:hidden">
+        <div className="grid grid-cols-4">
+          {([
+            ["today", "Today"],
+            ["jobs", "Jobs"],
+            ["shop", "Shop Floor"],
+            ["bots", "Bots"],
+          ] as const).map(([id, label]) => {
+            const active = primaryView === id && !jobId && !showingArchive;
+            return (
+              <button
+                key={id}
+                type="button"
+                className={`flex min-h-[58px] flex-col items-center justify-center gap-0.5 text-[11px] font-semibold ${active ? "text-accent" : "text-muted"}`}
+                onClick={() => openPrimary(id)}
+              >
+                <TabIcon id={id} active={active} />
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      {quickAdd && (
+        <QuickAddSheet
+          jobs={activeJobs}
+          employees={data.employees}
+          onClose={() => setQuickAdd(false)}
+          onNewJob={() => {
+            setQuickAdd(false);
+            setEditing({ job: newJob(data.employees, data.templates), isNew: true });
           }}
-          onEdit={(job) => {
-            setInspector(null);
-            setEditing({ job, isNew: false });
+          onAddTask={(id, title, roomId, employee, due) => {
+            const job = data.jobs.find((j) => j.id === id);
+            if (!job) return;
+            const room = job.rooms.find((r) => r.id === roomId) ?? job.rooms[0];
+            saveJob({
+              ...job,
+              subtasks: [...job.subtasks, { id: `st-${Date.now()}`, title, employee, due, done: false, status: "Queued", state: room?.state ?? "Discovery", roomId: room?.id }],
+            }, false);
+            setQuickAdd(false);
           }}
-          onClose={() => setInspector(null)}
+          onNote={(id, note) => {
+            const job = data.jobs.find((j) => j.id === id);
+            if (!job) return;
+            saveJob({ ...job, notes: job.notes ? `${job.notes}\n\n${note}` : note }, false);
+            setQuickAdd(false);
+          }}
         />
       )}
 
       {pendingBlock && (
-        <BlockerDialog
-          title="This task will be marked blocked"
-          onConfirm={confirmBlock}
-          onClose={() => setPendingBlock(null)}
-        />
+        <BlockerDialog title="This task will be marked blocked" onConfirm={confirmBlock} onClose={() => setPendingBlock(null)} />
       )}
 
       {showApprovals && auth && <ApprovalsDialog selfId={auth.userId} onClose={() => setShowApprovals(false)} />}
+
+      {showChecklists && (
+        <StageChecklistsDialog
+          templates={checklistTemplates}
+          onSave={saveChecklistTemplate}
+          onClose={() => setShowChecklists(false)}
+        />
+      )}
 
       {showTemplates && (
         <TemplatesDialog
@@ -878,43 +1202,40 @@ export default function Board({
           onClose={() => setEditing(null)}
         />
       )}
-
-      {home && !station && !traveler && (
-        <nav className="mobile-tabbar fixed inset-x-0 bottom-0 z-30 border-t border-black/[0.06] bg-white/90 backdrop-blur-xl md:hidden">
-          <div className="grid grid-cols-5">
-            {(
-              [
-                ["today", "Today"],
-                ["boards", "Board"],
-                ["todos", "To-Dos"],
-                ["timeline", "Timeline"],
-                ["more", "More"],
-              ] as const
-            ).map(([id, label]) => {
-              const active = id === "more" ? menuOpen || primaryView === "materials" || primaryView === "bottlenecks" || showingArchive : primaryView === id && !showingArchive;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  className={`flex min-h-[52px] flex-col items-center justify-center text-[11px] font-semibold ${
-                    active ? "text-accent" : "text-muted"
-                  }`}
-                  onClick={() => {
-                    if (id === "more") {
-                      setMenuOpen((v) => !v);
-                      return;
-                    }
-                    setMenuOpen(false);
-                    openPrimary(id);
-                  }}
-                >
-                  {label}
-                </button>
-              );
-            })}
-          </div>
-        </nav>
-      )}
     </div>
+  );
+}
+
+function TabIcon({ id, active }: { id: "today" | "jobs" | "shop" | "bots" | "archive"; active: boolean }) {
+  const stroke = active ? "#0071E3" : "#8E8E93";
+  if (id === "today") {
+    return (
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <rect x="4" y="5" width="16" height="15" rx="3" stroke={stroke} strokeWidth="1.8" />
+        <path d="M8 3.5v3M16 3.5v3M4 10h16" stroke={stroke} strokeWidth="1.8" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (id === "jobs") {
+    return (
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M5 7.5h14M5 12h14M5 16.5h9" stroke={stroke} strokeWidth="1.8" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (id === "shop") {
+    return (
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <rect x="3.5" y="5" width="5" height="14" rx="1.5" stroke={stroke} strokeWidth="1.8" />
+        <rect x="9.5" y="5" width="5" height="14" rx="1.5" stroke={stroke} strokeWidth="1.8" />
+        <rect x="15.5" y="5" width="5" height="14" rx="1.5" stroke={stroke} strokeWidth="1.8" />
+      </svg>
+    );
+  }
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="12" cy="12" r="7.5" stroke={stroke} strokeWidth="1.8" />
+      <circle cx="12" cy="12" r="2.2" fill={stroke} />
+    </svg>
   );
 }

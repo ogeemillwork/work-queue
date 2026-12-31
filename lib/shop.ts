@@ -33,7 +33,7 @@ export function flowToStatus(flow: MaterialFlow): PickStatus {
 
 export function defaultGate(room: Room): ReleaseGate {
   if (room.release) return room.release;
-  const shop = ["Cut", "FAB", "Production", "Assembly", "Shipping", "Pack", "Check Staging", "Delivered", "Installation", "Finish Coordination", "Closeout", "Complete"].includes(
+  const shop = ["Cut", "FAB", "Production", "Assembly", "Finish", "Pack", "Check Staging", "Shipping", "Delivered", "Installation", "Finish Coordination", "Closeout", "Complete"].includes(
     room.state
   );
   return {
@@ -61,7 +61,7 @@ export function shopColumn(room: Room): ShopColumn | null {
   const s = room.state;
   if (s === "Cut" || s === "FAB" || s === "Production") return "Cut/CNC";
   if (s === "Assembly") return "Assembly";
-  if (s === "Finish Coordination") return "Spraying/Finish";
+  if (s === "Finish" || s === "Finish Coordination") return "Spraying/Finish";
   if (s === "Pack" || s === "Check Staging" || s === "Shipping") return "QC";
   if (s === "Delivered" || s === "Installation" || s === "Closeout" || s === "Adjustment") return "Install";
   return null;
@@ -73,7 +73,7 @@ export function phaseForState(state: JobState): PhaseName {
   }
   if (state === "Cut" || state === "FAB" || state === "Production") return "Cut/CNC";
   if (state === "Assembly") return "Assembly";
-  if (state === "Finish Coordination") return "Spraying/Finish";
+  if (state === "Finish" || state === "Finish Coordination") return "Spraying/Finish";
   if (state === "Pack" || state === "Check Staging" || state === "Shipping") return "QC";
   return "Install";
 }

@@ -128,7 +128,13 @@ function isFinished(tasks: Subtask[]): boolean {
 }
 
 /** Move every room whose current state's work is all done to its next state. */
-export function advanceJob(job: Job, templates: StateTemplate[], changedBy = ""): Job {
+export function advanceJob(
+  job: Job,
+  templates: StateTemplate[],
+  changedBy = "",
+  holdRoom?: (room: Room) => boolean,
+  gatedStages?: Set<string>
+): Job {
   let subtasks = job.subtasks;
   const rooms = job.rooms.map((original) => {
     let room = original;
@@ -136,14 +142,20 @@ export function advanceJob(job: Job, templates: StateTemplate[], changedBy = "")
       if (!isFinished(tasksIn(subtasks, room.id, "Adjustment"))) return room;
       room = enterStage(room, room.returnState ?? PIPELINE[0], changedBy);
     }
+    if (holdRoom?.(room)) return room;
     if (room.state === "Complete" || !isFinished(tasksIn(subtasks, room.id, room.state))) return room;
     // Walk forward, adding each state's templates, until a state has open
     // work — states with none are skipped — or the room is Complete.
+    // A gated stage with checklist items is never skipped.
     let state: JobState = room.state;
     do {
       state = nextState(state);
       subtasks = [...subtasks, ...instantiateTemplates(subtasks, room.id, state, templates)];
-    } while (state !== "Complete" && !tasksIn(subtasks, room.id, state).some((s) => !s.done));
+    } while (
+      state !== "Complete" &&
+      !gatedStages?.has(state) &&
+      !tasksIn(subtasks, room.id, state).some((s) => !s.done)
+    );
     return enterStage(room, state, changedBy);
   });
   return syncJobState({ ...job, rooms, subtasks });

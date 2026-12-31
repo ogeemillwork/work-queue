@@ -10,6 +10,8 @@ import BlockerDialog from "./BlockerDialog";
 import DaysBadge from "./DaysBadge";
 import QrCode from "./QrCode";
 import StageTrack from "./StageTrack";
+import StageChecklist from "./StageChecklist";
+import { ChecklistRun, openRunFor } from "@/lib/stageChecklists";
 import { absoluteUrl, stationPath, travelerPath } from "@/lib/qr";
 
 export default function StationView({
@@ -19,6 +21,9 @@ export default function StationView({
   canEdit,
   changedBy,
   onSave,
+  checklistRuns = [],
+  canAnswer = false,
+  onAnswerChecklist,
 }: {
   job: Job | undefined;
   roomId: string;
@@ -26,6 +31,9 @@ export default function StationView({
   canEdit: boolean;
   changedBy: string;
   onSave: (job: Job) => void;
+  checklistRuns?: ChecklistRun[];
+  canAnswer?: boolean;
+  onAnswerChecklist?: (itemId: string, answer: "yes" | "no" | "na", note: string) => void;
 }) {
   const [blocking, setBlocking] = useState(false);
   const room = job?.rooms.find((r) => r.id === roomId);
@@ -62,6 +70,10 @@ export default function StationView({
   }
 
   function advance() {
+    const run = openRunFor(checklistRuns, currentJob.id, currentRoom.id, currentRoom.state);
+    if (run?.items.some((item) => item.answer === "unanswered")) {
+      return;
+    }
     save(advanceRoom(currentJob, currentRoom.id, templates, changedBy));
   }
 
@@ -94,6 +106,13 @@ export default function StationView({
           )}
         </div>
         <StageTrack state={currentRoom.state} />
+        {onAnswerChecklist && (
+          <StageChecklist
+            run={openRunFor(checklistRuns, currentJob.id, currentRoom.id, currentRoom.state)}
+            canAnswer={canAnswer}
+            onAnswer={onAnswerChecklist}
+          />
+        )}
         {currentRoom.blocker && !currentRoom.blocker.resolvedAt && (
           <div className="mt-4 rounded-[14px] bg-[#FFF5F4] px-3 py-2.5">
             <div className="font-semibold text-[#D70015]">{currentRoom.blocker.category}</div>
