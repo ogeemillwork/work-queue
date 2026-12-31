@@ -83,12 +83,12 @@ export default function JobDialog({
     return (
       <div className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto bg-black/25 p-0 md:items-start md:p-4" onMouseDown={onClose}>
         <div
-          className="sheet-safe flex max-h-[100dvh] w-full max-w-[640px] flex-col overflow-y-auto rounded-t-[18px] border border-line bg-white p-[18px] shadow-dialog md:rounded-[18px]"
+          className="sheet-safe flex max-h-[100dvh] w-full max-w-[640px] flex-col overflow-y-auto rounded-t-[24px] bg-white p-5 shadow-dialog md:rounded-[24px]"
           onMouseDown={(e) => e.stopPropagation()}
         >
           <div className="flex items-start justify-between">
             <div>
-              <h2 className="text-2xl font-bold">{job.name}</h2>
+              <h2 className="text-[24px] font-semibold tracking-[-0.03em]">{job.name}</h2>
               <div className="text-[13px] text-muted">{job.client}</div>
             </div>
             <button className="px-2 text-[25px] leading-none" aria-label="Close" onClick={onClose}>
@@ -119,7 +119,7 @@ export default function JobDialog({
                 {job.subtasks.map((s) => (
                   <div
                     key={s.id}
-                    className={`flex items-baseline justify-between gap-2 rounded-lg border border-[#2b3743] bg-panel2 px-2.5 py-[6px] text-[14px] ${
+                    className={`flex items-baseline justify-between gap-2 rounded-lg bg-panel2 px-2.5 py-[6px] text-[14px] ${
                       s.done ? "text-muted line-through" : ""
                     }`}
                   >
@@ -176,12 +176,12 @@ export default function JobDialog({
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto bg-black/25 p-0 md:items-start md:p-4" onMouseDown={onClose}>
       <div
-        className="sheet-safe flex max-h-[100dvh] w-full max-w-[850px] flex-col overflow-y-auto rounded-t-[18px] border border-line bg-white p-[18px] shadow-dialog md:my-4 md:rounded-[18px]"
+        className="sheet-safe flex max-h-[100dvh] w-full max-w-[850px] flex-col overflow-y-auto rounded-t-[24px] bg-white p-5 shadow-dialog md:my-4 md:rounded-[24px]"
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between">
           <div>
-            <h2 className="text-2xl font-bold">{isNew ? "Add Job" : "Job Details"}</h2>
+            <h2 className="text-[24px] font-semibold tracking-[-0.03em]">{isNew ? "Add Job" : "Job Details"}</h2>
             <div className="text-[13px] text-muted">{isNew ? "New local job" : job.name}</div>
           </div>
           <button className="px-2 text-[25px] leading-none" aria-label="Close" onClick={onClose}>
@@ -219,7 +219,7 @@ export default function JobDialog({
 
         <div className="sticky bottom-0 mt-[18px] flex gap-2 border-t border-line bg-white pt-3.5">
           {!isNew && (
-            <button className="rounded-[10px] border bg-[#FF3B30] text-white px-[11px] py-2 font-bold text-[#D70015]" onClick={onDelete}>
+            <button className="rounded-[12px] bg-dangerSoft px-[11px] py-2 font-semibold text-[#D70015]" onClick={onDelete}>
               Delete Job
             </button>
           )}

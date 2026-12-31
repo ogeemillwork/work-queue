@@ -31,9 +31,10 @@ export default function StageChecklistsDialog({
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/25 md:items-center" onMouseDown={onClose}>
-      <div className="sheet-safe max-h-[92vh] w-full max-w-[640px] overflow-y-auto rounded-t-[20px] bg-white p-4 shadow-dialog md:rounded-[20px]" onMouseDown={(e) => e.stopPropagation()}>
+      <div className="sheet-safe max-h-[92vh] w-full max-w-[640px] overflow-y-auto rounded-t-[24px] bg-white p-5 shadow-dialog md:rounded-[24px]" onMouseDown={(e) => e.stopPropagation()}>
+        <div className="sheet-grabber" />
         <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-[20px] font-semibold">Stage checklists</h2>
+          <h2 className="text-[22px] font-semibold tracking-[-0.03em]">Stage checklists</h2>
           <button type="button" className="min-h-[44px] px-2 text-[15px] font-semibold text-muted" onClick={onClose}>
             Close
           </button>
